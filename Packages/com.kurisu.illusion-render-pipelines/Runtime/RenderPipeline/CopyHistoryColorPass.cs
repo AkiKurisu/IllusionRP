@@ -49,10 +49,14 @@ namespace Illusion.Rendering
             // Allocate history color texture
             var descriptor = cameraData.cameraTargetDescriptor;
             ConfigureDescriptor(Downsampling.None, ref descriptor, out var filterMode);
-            RenderingUtils.ReAllocateHandleIfNeeded(ref _rendererData.CameraPreviousColorTextureRT, descriptor, filterMode,
-                TextureWrapMode.Clamp, name: "_CameraPreviousColorTexture");
+            var capture = _rendererData.OffscreenCapture;
+            ref var historyColor = ref (capture == null
+                ? ref _rendererData.CameraPreviousColorTextureRT
+                : ref capture.PreparedColor);
+            RenderingUtils.ReAllocateHandleIfNeeded(ref historyColor, descriptor, filterMode,
+                TextureWrapMode.Clamp, name: capture == null ? "_CameraPreviousColorTexture" : "Offscreen Capture Seed Color");
 
-            TextureHandle destinationHandle = renderGraph.ImportTexture(_rendererData.CameraPreviousColorTextureRT);
+            TextureHandle destinationHandle = renderGraph.ImportTexture(historyColor);
 
             // Copy color to history
             using (var builder = renderGraph.AddRasterRenderPass<PassData>("Copy History Color", out var passData, profilingSampler))
@@ -66,7 +70,8 @@ namespace Illusion.Rendering
 
                 builder.AllowPassCulling(false);
                 
-                builder.SetGlobalTextureAfterPass(destinationHandle, Properties._CameraPreviousColorTexture);
+                if (capture == null)
+                    builder.SetGlobalTextureAfterPass(destinationHandle, Properties._CameraPreviousColorTexture);
 
                 builder.SetRenderFunc((PassData data, RasterGraphContext context) =>
                 {

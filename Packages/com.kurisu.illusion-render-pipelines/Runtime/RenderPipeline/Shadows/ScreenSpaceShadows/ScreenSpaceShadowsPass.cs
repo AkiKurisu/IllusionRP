@@ -81,6 +81,13 @@ namespace Illusion.Rendering.Shadows
             internal bool UsePenumbraMask;
         }
 
+        internal sealed class OffscreenFilterInput : ContextItem
+        {
+            internal TextureHandle Texture;
+
+            public override void Reset() => Texture = default;
+        }
+
         private class ShadowPassData
         {
             internal TextureHandle ScreenSpaceShadowsTexture;
@@ -206,11 +213,16 @@ namespace Illusion.Rendering.Shadows
                 builder.AllowPassCulling(false);
                 builder.AllowGlobalStateModification(true);
 
-                bool useShadowTemporalAccumulation = _rendererData.PCSSShadowSampling && pcssParams.shadowTemporalAccumulation.value;
-                passData.IncludeContactShadow = !useShadowTemporalAccumulation;
-                if (!useShadowTemporalAccumulation)
+                bool filterShadows = _rendererData.PCSSShadowSampling &&
+                                     ScreenSpaceShadowTemporalPass.ShouldFilter(pcssParams, _rendererData.IsOffscreenCapture);
+                passData.IncludeContactShadow = !filterShadows;
+                if (!filterShadows)
                 {
                     builder.SetGlobalTextureAfterPass(screenSpaceShadowsTexture, IllusionShaderProperties.ScreenSpaceShadowmapTexture);
+                }
+                else if (_rendererData.IsOffscreenCapture)
+                {
+                    frameData.Create<OffscreenFilterInput>().Texture = screenSpaceShadowsTexture;
                 }
 
                 builder.SetRenderFunc((ShadowPassData data, RasterGraphContext rgContext) =>
@@ -328,8 +340,16 @@ namespace Illusion.Rendering.Shadows
 
             cmd.SetGlobalVectorArray(ShaderProperties.CascadeOffsetScales, data.CascadeOffsetScales);
 
-            cmd.SetGlobalFloat(ShaderProperties.FindBlockerSampleCount, pcssParams.findBlockerSampleCount.value);
-            cmd.SetGlobalFloat(ShaderProperties.PcfSampleCount, pcssParams.pcfSampleCount.value);
+            int blockerSamples = pcssParams.findBlockerSampleCount.value;
+            int filterSamples = pcssParams.pcfSampleCount.value;
+            if (rendererData.IsOffscreenCapture)
+            {
+                blockerSamples = Mathf.Max(blockerSamples, 32);
+                filterSamples = Mathf.Max(filterSamples, 24);
+            }
+
+            cmd.SetGlobalFloat(ShaderProperties.FindBlockerSampleCount, blockerSamples);
+            cmd.SetGlobalFloat(ShaderProperties.PcfSampleCount, filterSamples);
             cmd.SetGlobalFloat(ShaderProperties.UsePenumbraMask, pcssParams.usePenumbraMask.value ? 1.0f : 0.0f);
 
             float minMaskDilation = Mathf.Min(pcssParams.penumbraMaskMinDilation.value, pcssParams.penumbraMaskDilation.value);

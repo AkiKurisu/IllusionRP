@@ -61,7 +61,10 @@ namespace Illusion.Rendering.Shadows
             float distanceScaleFactor = _rendererData.ScaleInverseWorldDistance(contactShadows.distanceScaleFactor.value);
             params1 = new Vector4(contactShadowLength, distanceScaleFactor, contactShadowFadeEnd, contactShadowOneOverFadeRange);
             params2 = new Vector4(0, contactShadowMinDist, contactShadowFadeIn, contactShadows.rayBias.value * 0.01f);
-            params3 = new Vector4(contactShadows.sampleCount.value, contactShadows.thicknessScale.value * 10.0f, Time.renderedFrameCount % 8, 0);
+            int sampleCount = contactShadows.sampleCount.value;
+            if (_rendererData.IsOffscreenCapture)
+                sampleCount = Mathf.Max(sampleCount, 16);
+            params3 = new Vector4(sampleCount, contactShadows.thicknessScale.value * 10.0f, Time.renderedFrameCount % 8, 0);
         }
         
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)

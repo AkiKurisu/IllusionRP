@@ -324,7 +324,7 @@ namespace Illusion.Rendering
                 _rendererData.PerObjectShadowRenderingLayer, false);
         }
 
-        private void PrepareInlineRayTracing(bool radianceCache, PathTracingWorld world)
+        private void PrepareInlineRayTracing(bool radianceCache, PathTracingWorld world, bool offscreenCapture)
         {
             string reason = null;
             var registry = PathTracingInlineRegistry.Instance;
@@ -336,7 +336,7 @@ namespace Illusion.Rendering
                 reason = "the inline programs have not been generated";
             else
             {
-                SetInlinePrograms(registry, radianceCache);
+                SetInlinePrograms(registry, radianceCache, offscreenCapture);
                 world.UpdateInline();
                 if (!world.Inline.IsReady)
                     reason = "the inline scene records are unavailable";
@@ -346,11 +346,11 @@ namespace Illusion.Rendering
             throw new InvalidOperationException($"Inline stopped because {reason}.");
         }
 
-        private void SetInlinePrograms(PathTracingInlineRegistry registry, bool radianceCache)
+        private void SetInlinePrograms(PathTracingInlineRegistry registry, bool radianceCache, bool offscreenCapture)
         {
             _inlineInitialDispatch.SetProgram(radianceCache ? registry.Quality : registry.Performance);
             if (radianceCache) _inlineCacheDispatch.SetProgram(registry.CacheUpdate);
-            _inlineTemporalDispatch.SetProgram(registry.TemporalResampling);
+            if (!offscreenCapture) _inlineTemporalDispatch.SetProgram(registry.TemporalResampling);
             _inlineSpatialDispatch.SetProgram(registry.SpatialResampling);
             _inlineFinalShadingDispatch.SetProgram(registry.FinalShading);
         }
@@ -385,9 +385,10 @@ namespace Illusion.Rendering
             int scale = halfResolution ? 2 : 1;
             int width = (textureWidth + scale - 1) / scale;
             int height = (textureHeight + scale - 1) / scale;
+            bool offscreenCapture = _rendererData.IsOffscreenCapture;
             var denoiserType = volume.denoiser.value;
             bool denoise = denoiserType != RayTracedGIDenoiser.None;
-            bool checkerboard = denoise && volume.checkerboard.value;
+            bool checkerboard = !offscreenCapture && denoise && volume.checkerboard.value;
             int dispatchWidth = checkerboard ? (width + 1) / 2 : width;
             var context = GetContext(camera);
             // The denoiser wraps the targets, so it lets them go before they are reallocated or released.
@@ -400,10 +401,10 @@ namespace Illusion.Rendering
             var world = UpdateScene(camera);
             try
             {
-                PrepareInlineRayTracing(radianceCache, world);
+                PrepareInlineRayTracing(radianceCache, world, offscreenCapture);
                 _inlineInitialDispatch.Prepare();
                 if (radianceCache) _inlineCacheDispatch.Prepare();
-                _inlineTemporalDispatch.Prepare();
+                if (!offscreenCapture) _inlineTemporalDispatch.Prepare();
                 _inlineSpatialDispatch.Prepare();
                 _inlineFinalShadingDispatch.Prepare();
                 _inlineFailure = null;
@@ -419,20 +420,20 @@ namespace Illusion.Rendering
             var viewToClip = GL.GetGPUProjectionMatrix(camera.nonJitteredProjectionMatrix, true);
             var cameraConstants = PathTracingFrameConstants.BuildCamera(camera, textureWidth, textureHeight, default, height);
 
-            var mode = volume.resamplingMode.value;
+            var mode = offscreenCapture ? RayTracedGIResamplingMode.Spatial : volume.resamplingMode.value;
             bool temporal = mode is RayTracedGIResamplingMode.Temporal or RayTracedGIResamplingMode.TemporalAndSpatial;
             bool spatial = mode is RayTracedGIResamplingMode.Spatial or RayTracedGIResamplingMode.TemporalAndSpatial;
             context.EnsureDenoiserTargets(denoise, specular);
             bool historyValid = context.BeginFrame(camera.transform, HashCode.Combine(mode, settings.layerMask.value, denoiserType, halfResolution, checkerboard, volume.radianceClamp.value, specular, radianceCache),
                 _rendererData.ScaleWorldDistance(CutDistance));
             uint frameIndex = context.FrameIndex;
-            var constants = BuildConstants(camera, worldToView, projection, volume, context, historyValid, width, height,
-                new Vector4(textureWidth, textureHeight, scale, 0.0f));
+            var constants = BuildConstants(camera, worldToView, projection, volume, mode, context,
+                !offscreenCapture && historyValid, width, height, new Vector4(textureWidth, textureHeight, scale, 0.0f));
             // As in the RTXDI sample's black checkerboard mode, the active field alternates every frame.
             constants.RuntimeParams.ActiveCheckerboardField = !checkerboard ? 0u : (frameIndex & 1u) != 0 ? 1u : 2u;
             uint denoiserMode = !denoise ? 0u : denoiserType == RayTracedGIDenoiser.Relax ? 2u : 1u;
             constants.DenoiserMode = denoiserMode;
-            bool screenMotion = resourceData.motionVectorColor.IsValid();
+            bool screenMotion = !offscreenCapture && resourceData.motionVectorColor.IsValid();
             constants.MotionVectors = screenMotion ? 1u : 0u;
             constants.Specular = specular ? 1u : 0u;
             constants.RadianceClamp = volume.radianceClamp.value;
@@ -610,7 +611,7 @@ namespace Illusion.Rendering
                     Denoiser = denoiserType,
                     Checkerboard = checkerboard,
                     FrameIndex = frameIndex
-                }, !historyValid);
+                }, offscreenCapture || !historyValid);
                 compositeInput = renderGraph.ImportTexture(context.DenoisedDiffuse);
                 if (specular)
                     compositeSpecularInput = renderGraph.ImportTexture(context.DenoisedSpecular);
@@ -619,8 +620,8 @@ namespace Illusion.Rendering
             var config = IllusionRuntimeRenderingConfig.Get();
             int stateHash = HashCode.Combine(worldToView, projection, world.Scene.SceneHash, _scene.Lights.Hash,
                 PathTracingEnvironment.ComputeHash(_scene.Lights), width, height);
-            float accumulationWeight = context.UpdateAccumulation(config.EnableRayTracedGlobalIlluminationAccumulation, specular,
-                stateHash, world.Scene.TransformsChanged);
+            float accumulationWeight = context.UpdateAccumulation(
+                !offscreenCapture && config.EnableRayTracedGlobalIlluminationAccumulation, specular, stateHash, world.Scene.TransformsChanged);
 
             var output = renderGraph.CreateTexture(new TextureDesc(width, height)
             {
@@ -1082,8 +1083,8 @@ namespace Illusion.Rendering
         }
 
         private RayTracedGIConstants BuildConstants(Camera camera, Matrix4x4 worldToView, Matrix4x4 projection,
-            RayTracedGlobalIllumination volume, RayTracedGlobalIlluminationContext context, bool historyValid, int width, int height,
-            Vector4 textureSizeAndScale)
+            RayTracedGlobalIllumination volume, RayTracedGIResamplingMode mode, RayTracedGlobalIlluminationContext context,
+            bool historyValid, int width, int height, Vector4 textureSizeAndScale)
         {
             // Receivers are reconstructed through the projection the camera depth was rendered with, jitter included,
             // so perspective, orthographic, lens shifted and oblique projections all match raster. The matrices are camera-relative
@@ -1126,7 +1127,7 @@ namespace Illusion.Rendering
                 ReSTIRGI = new RtxdiGIParameters
                 {
                     ReservoirBufferParams = context.ReservoirParameters,
-                    BufferIndices = BuildBufferIndices(volume.resamplingMode.value, context.FrameIndex),
+                    BufferIndices = BuildBufferIndices(mode, context.FrameIndex),
                     TemporalResamplingParams = new RtxdiGITemporalResamplingParameters
                     {
                         DepthThreshold = 0.1f,

@@ -34,6 +34,7 @@ Keep an interface or resource name only when it identifies a necessary integrati
 |---|---|
 | [Rendering Pipeline](rendering-pipeline.md) | Renderer feature ownership, per-camera enablement, frame order, camera eligibility, runtime switches and lifecycle. |
 | [Render Resources](render-resources.md) | Resource ownership, publication, per-camera history and release. |
+| [Offscreen Capture](offscreen-capture.md) | Capture camera policy, color preparation, rendering and completion. |
 | [Materials and Shaders](materials-and-shaders.md) | Material families, surface and pass ownership, shared shading behavior and authoring boundaries. |
 | [Shader Variant Stripping](shader-variant-stripping.md) | Build-target capability aggregation, keyword prefiltering, keyword rules, supplemental URP axes and IllusionRP pass stripping. |
 | [Transparency](transparency.md) | Transparent depth, pre-refraction color, water SSR data, transparent SSR, weighted blended OIT and overdraw. |

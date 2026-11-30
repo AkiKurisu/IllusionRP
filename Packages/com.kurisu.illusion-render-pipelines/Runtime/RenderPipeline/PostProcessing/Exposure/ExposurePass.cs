@@ -113,6 +113,8 @@ namespace Illusion.Rendering.PostProcessing
 
         private class ApplyExposurePassData
         {
+            internal TextureHandle MeteredExposure;
+            internal TextureHandle PreExposure;
             internal Material ApplyExposureMaterial;
             internal TextureHandle Source;
             internal TextureHandle Destination;
@@ -140,7 +142,7 @@ namespace Illusion.Rendering.PostProcessing
 
             var renderingConfig = IllusionRuntimeRenderingConfig.Get();
             // Setup variants
-            var adaptationMode = _exposure.adaptationMode.value;
+            var adaptationMode = _rendererData.IsOffscreenCapture ? AdaptationMode.Fixed : _exposure.adaptationMode.value;
             _exposureVariants[0] = 1; // (int)exposureSettings.luminanceSource.value;
             _exposureVariants[1] = (int)_exposure.meteringMode.value;
             _exposureVariants[2] = (int)adaptationMode;
@@ -324,7 +326,11 @@ namespace Illusion.Rendering.PostProcessing
 
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
-            if (!_rendererData.ExposureControlEnabled) return;
+            if (!_rendererData.ExposureControlEnabled
+                || _rendererData.OffscreenCapture?.IsSeed == true
+                || _rendererData.OffscreenCapture?.LockedExposure != null)
+                return;
+
             var resource = frameData.Get<UniversalResourceData>();
             var cameraData = frameData.Get<UniversalCameraData>();
             PrepareExposureData(cameraData);
@@ -335,8 +341,11 @@ namespace Illusion.Rendering.PostProcessing
                 return;
             }
 
-            bool resetHistory = _rendererData.ResetPostProcessingHistory;
-            
+            bool offscreenCapture = _rendererData.IsOffscreenCapture;
+            bool resetHistory = _rendererData.ResetPostProcessingHistory || offscreenCapture;
+            TextureHandle preExposure;
+            TextureHandle nextExposureHandle;
+
             // Main exposure pass
             using (var builder = renderGraph.AddComputePass<ExposurePassData>("Exposure Pass", out var passData, _automaticExposureSampler))
             {
@@ -344,10 +353,10 @@ namespace Illusion.Rendering.PostProcessing
                 PreparePassDataForRenderGraph(builder, passData, frameData, false, renderGraph);
                 
                 _rendererData.GrabExposureRequiredTextures(out var prevExposure, out var nextExposure);
-                var preExposure = renderGraph.ImportTexture(prevExposure);
+                preExposure = renderGraph.ImportTexture(prevExposure);
                 builder.UseTexture(preExposure);
                 passData.PrevExposure = preExposure;
-                var nextExposureHandle = renderGraph.ImportTexture(nextExposure);
+                nextExposureHandle = renderGraph.ImportTexture(nextExposure);
                 builder.UseTexture(nextExposureHandle, AccessFlags.Write);
                 passData.NextExposure = nextExposureHandle;
                 
@@ -386,13 +395,31 @@ namespace Illusion.Rendering.PostProcessing
                     applyPassData.Source = resource.activeColorTexture;
                     builder.SetRenderAttachment(intermediateTexture, 0);
                     applyPassData.Destination = intermediateTexture;
-                    
+
                     builder.AllowPassCulling(false);
-                    
-                    builder.SetRenderFunc(static (ApplyExposurePassData data, RasterGraphContext context) =>
+
+                    if (offscreenCapture)
                     {
-                        Blitter.BlitTexture(context.cmd, data.Source, Vector2.one, data.ApplyExposureMaterial, 0);
-                    });
+                        applyPassData.MeteredExposure = nextExposureHandle;
+                        applyPassData.PreExposure = preExposure;
+                        builder.UseTexture(applyPassData.MeteredExposure);
+                        builder.UseTexture(applyPassData.PreExposure);
+                        builder.AllowGlobalStateModification(true);
+
+                        builder.SetRenderFunc(static (ApplyExposurePassData data, RasterGraphContext context) =>
+                        {
+                            context.cmd.SetGlobalTexture(IllusionShaderProperties._ExposureTexture, data.MeteredExposure);
+                            Blitter.BlitTexture(context.cmd, data.Source, Vector2.one, data.ApplyExposureMaterial, 0);
+                            context.cmd.SetGlobalTexture(IllusionShaderProperties._ExposureTexture, data.PreExposure);
+                        });
+                    }
+                    else
+                    {
+                        builder.SetRenderFunc(static (ApplyExposurePassData data, RasterGraphContext context) =>
+                        {
+                            Blitter.BlitTexture(context.cmd, data.Source, Vector2.one, data.ApplyExposureMaterial, 0);
+                        });
+                    }
                 }
 
                 resource.cameraColor = intermediateTexture;

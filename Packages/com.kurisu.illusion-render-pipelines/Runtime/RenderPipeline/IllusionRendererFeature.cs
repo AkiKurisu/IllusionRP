@@ -438,6 +438,9 @@ namespace Illusion.Rendering
 
         public override void OnCameraPreCull(ScriptableRenderer renderer, in CameraData cameraData)
         {
+            if (OffscreenCaptureSession.Get(cameraData.camera) != null)
+                UniversalRenderingUtility.ConfigureOffscreenCapture(in cameraData);
+
             _mainLightCasterScope?.BeginCameraCull(cameraData.camera, renderer);
             // Collecting skinned renderers into the acceleration structure after the shadow casters are culled invalidates that culling.
             if (UseRayTracedGlobalIllumination(cameraData.camera, IllusionRuntimeRenderingConfig.Get(),
@@ -448,6 +451,7 @@ namespace Illusion.Rendering
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
             var config = IllusionRuntimeRenderingConfig.Get();
+            var offscreenCapture = OffscreenCaptureSession.Get(renderingData.cameraData.camera);
             bool isPreviewCamera = renderingData.cameraData.cameraType == CameraType.Preview;
             bool isGameCamera = renderingData.cameraData.cameraType == CameraType.Game;
             bool enableSceneShadow = !isPreviewCamera;
@@ -467,10 +471,10 @@ namespace Illusion.Rendering
                                  && areaLights && !isPreviewCamera && !isDeferred
                                  && areaLightingParam.enable.value;
             var pcssParams = VolumeManager.instance.stack.GetComponent<PercentageCloserSoftShadows>();
-            bool useShadowTemporalAccumulation = config.EnablePercentageCloserSoftShadows
-                                                 && pcssShadows
-                                                 && !isPreviewCamera
-                                                 && pcssParams.shadowTemporalAccumulation.value;
+            bool useShadowFilter = config.EnablePercentageCloserSoftShadows
+                                   && pcssShadows
+                                   && !isPreviewCamera
+                                   && ScreenSpaceShadowTemporalPass.ShouldFilter(pcssParams, offscreenCapture != null);
 
             var ambientOcclusionParam = VolumeManager.instance.stack.GetComponent<GroundTruthAmbientOcclusion>();
             bool useAmbientOcclusion = config.EnableScreenSpaceAmbientOcclusion
@@ -515,7 +519,7 @@ namespace Illusion.Rendering
                                 && sunShaftsParam.IsActive();
             // ========================================= Post Processing ============================================================ //
 
-            if (TryEnqueuePathTracing(renderer, ref renderingData, config, useConvolutionBloom, isPostProcessEnabled))
+            if (offscreenCapture == null && TryEnqueuePathTracing(renderer, ref renderingData, config, useConvolutionBloom, isPostProcessEnabled))
                 return;
 
             // Path-traced cameras enqueue this pass in TryEnqueuePathTracing.
@@ -534,6 +538,22 @@ namespace Illusion.Rendering
             bool useTAA = renderingData.cameraData.IsTemporalAAEnabled(); // Disable in scene view
             bool needHistoryColor = requireHistoryColor && !useTAA;
             bool useColorPyramid = useScreenSpaceReflection || useScreenSpaceGlobalIllumination;
+            if (offscreenCapture != null)
+            {
+                offscreenCapture.PrepareRender(_rendererData, useColorPyramid, requireHistoryColor);
+                useColorPyramid = offscreenCapture.IsSeed && offscreenCapture.SeedUsesPyramid;
+                needHistoryColor = offscreenCapture.IsSeed && !useColorPyramid;
+                if (offscreenCapture.IsSeed)
+                {
+                    renderingData.cameraData.postProcessEnabled = false;
+                    useScreenSpaceReflection = false;
+                    useTransparentScreenSpaceReflection = false;
+                    useScreenSpaceGlobalIllumination = false;
+                    useConvolutionBloom = false;
+                    useSunShafts = false;
+                    useVolumetricFog = false;
+                }
+            }
 
             bool useDepthPostPass = transparentDepthPostPass && !isPreviewCamera;
             bool useTransparentOverdrawPass = orderIndependentTransparency && oitTransparentOverdrawPass && !isPreviewCamera;
@@ -663,8 +683,10 @@ namespace Illusion.Rendering
 
             // AfterRenderingGBuffer
             renderer.EnqueuePass(_screenSpaceShadowsPass);
-            if (useShadowTemporalAccumulation)
+            if (useShadowFilter)
             {
+                _screenSpaceShadowTemporalPass.ConfigureInput(ScriptableRenderPassInput.Depth | ScriptableRenderPassInput.Normal
+                    | (offscreenCapture == null ? ScriptableRenderPassInput.Motion : ScriptableRenderPassInput.None));
                 renderer.EnqueuePass(_screenSpaceShadowTemporalPass);
             }
             
@@ -706,7 +728,7 @@ namespace Illusion.Rendering
             {
                 renderer.EnqueuePass(_colorPyramidPass);
             }
-            else
+            else if (offscreenCapture?.SeedSubmitted != true)
             {
                 _rendererData.SetColorPyramidHistoryMipCount(renderingData.cameraData.camera, 1);
             }
@@ -773,7 +795,10 @@ namespace Illusion.Rendering
             // AfterRenderingPostProcessing
             renderer.EnqueuePass(_processingPostPass);
 
-            EnqueueDLSSNeuralRendering(renderer, ref renderingData, config, isPostProcessEnabled);
+            if (offscreenCapture?.IsSeed != true)
+                EnqueueDLSSNeuralRendering(renderer, ref renderingData, config, isPostProcessEnabled);
+            if (offscreenCapture != null)
+                renderer.EnqueuePass(_offscreenCaptureCompletionPass);
         }
 
         private void PerformSetup(ContextContainer frameData, IllusionRendererData rendererData)
@@ -786,6 +811,7 @@ namespace Illusion.Rendering
             var lightData = frameData.Get<UniversalLightData>();
             var shadowData = frameData.Get<UniversalShadowData>();
             rendererData.Update(cameraData, lightData, shadowData);
+            rendererData.LockOffscreenExposure();
             var config = IllusionRuntimeRenderingConfig.Get();
             bool isPreviewOrReflectCamera = cameraData.cameraType is CameraType.Preview or CameraType.Reflection;
 
@@ -809,20 +835,23 @@ namespace Illusion.Rendering
                                                     && !isPreviewOrReflectCamera
                                                     && screenSpaceGlobalIlluminationParam.enable.value
                                                     && !useRayTracedGlobalIllumination;
-            rendererData.SampleScreenSpaceIndirectDiffuse = useScreenSpaceGlobalIllumination;
+            bool offscreenSeed = rendererData.OffscreenCapture?.IsSeed == true;
+            rendererData.SampleScreenSpaceIndirectDiffuse = useScreenSpaceGlobalIllumination && !offscreenSeed;
             rendererData.SampleRayTracedIndirectDiffuse = useRayTracedGlobalIllumination;
 
             var screenSpaceReflectionParam = VolumeManager.instance.stack.GetComponent<ScreenSpaceReflection>();
             bool useScreenSpaceReflection = config.EnableScreenSpaceReflection
                                             && screenSpaceReflection && !isPreviewOrReflectCamera
                                             && screenSpaceReflectionParam.enable.value;
-            rendererData.SampleScreenSpaceReflection = useScreenSpaceReflection;
-            rendererData.SampleTransparentScreenSpaceReflection = useScreenSpaceReflection
+            rendererData.SampleScreenSpaceReflection = useScreenSpaceReflection && !offscreenSeed;
+            rendererData.SampleTransparentScreenSpaceReflection = rendererData.SampleScreenSpaceReflection
                                                                    && transparentScreenSpaceReflection
                                                                    && config.EnableTransparentScreenSpaceReflection
                                                                    && SystemInfo.supportsComputeShaders
                                                                    && SystemInfo.graphicsDeviceType is not GraphicsDeviceType.OpenGLES3;
-            rendererData.RequireHistoryDepthNormal = useScreenSpaceGlobalIllumination || useShadowTemporalAccumulation;
+            rendererData.RequireHistoryDepthNormal = rendererData.IsOffscreenCapture
+                ? offscreenSeed && useScreenSpaceGlobalIllumination
+                : useScreenSpaceGlobalIllumination || useShadowTemporalAccumulation;
 
             var shadow = VolumeManager.instance.stack.GetComponent<PerObjectShadows>();
             bool supportsAdditionalDirectional =

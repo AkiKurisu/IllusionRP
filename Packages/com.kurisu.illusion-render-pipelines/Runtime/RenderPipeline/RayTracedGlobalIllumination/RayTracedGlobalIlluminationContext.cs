@@ -195,7 +195,7 @@ namespace Illusion.Rendering
         public bool BeginFrame(Transform camera, int settingsHash, float cutDistance)
         {
             bool valid = _hasHistory
-                         && PathTracingFrame.Index - _historyFrame <= HistoryFrameGap
+                         && PathTracingFrame.HistoryIndex - _historyFrame <= HistoryFrameGap
                          && settingsHash == _settingsHash
                          && Vector3.Distance(camera.position, _position) <= cutDistance
                          && Quaternion.Angle(camera.rotation, _rotation) <= CutAngle;
@@ -212,7 +212,7 @@ namespace Illusion.Rendering
         {
             PreviousView = view;
             _hasHistory = true;
-            _historyFrame = PathTracingFrame.Index;
+            _historyFrame = PathTracingFrame.HistoryIndex;
             FrameIndex++;
         }
 

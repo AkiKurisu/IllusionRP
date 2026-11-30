@@ -61,6 +61,7 @@ New dependencies use explicit recorded resource chains or distinct injection poi
 | Reflection | No opaque SSR/SSGI, contact or PCSS sampling, depth pyramid, relight, subsurface, wet surfaces or DLSS. Exposure is neutral and captured radiance stays scene-linear. |
 | Preview | No IllusionRP screen-space lighting, per-object/area shadows, relighting, subsurface, wet surfaces, transparency extensions or post-processing work; relevant outputs are neutral. |
 | Offscreen depth | No screen-space lighting pyramid, AO, SSR, SSGI, wet or water-reflection work; refraction is neutral. |
+| Offscreen capture | Game camera explicitly submitted under [Offscreen Capture](offscreen-capture.md). |
 | Probe bake capture | Only the capture chain, without unrelated IllusionRP effects. |
 
 Pass instances may be shared between cameras; temporal contents must not be. Every camera establishes its own state and valid bindings before consumption.
