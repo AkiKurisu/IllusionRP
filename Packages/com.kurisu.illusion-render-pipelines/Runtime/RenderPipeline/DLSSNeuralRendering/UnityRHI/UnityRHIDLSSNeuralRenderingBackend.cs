@@ -173,6 +173,10 @@ namespace Illusion.Rendering.UnityRHI
                 public Camera Camera;
                 public DLSSNeuralRenderingCameraContext Context;
                 public DLSSNeuralRenderingCameraContext.DispatchParameters Parameters;
+                public TextureHandle Color;
+                public TextureHandle Output;
+                public TextureHandle Motion;
+                public TextureHandle Depth;
             }
 
             private sealed class DebugPassData
@@ -356,8 +360,12 @@ namespace Illusion.Rendering.UnityRHI
                     passData.Camera = camera;
                     passData.Context = context;
                     passData.Parameters = context.BeginFrame(camera, Time.frameCount, settings);
+                    passData.Color = color;
+                    passData.Output = output;
+                    passData.Motion = motion;
+                    passData.Depth = depth;
                     // @IllusionRP: declare all native reads. RenderGraph transitions the
-                    // imported inputs to SRV, matching the UnityRHI wrapper contract.
+                    // imported inputs to SRV before dispatch, and UnityRHI restores that state.
                     builder.UseTexture(color, AccessFlags.Read);
                     builder.UseTexture(depth, AccessFlags.Read);
                     builder.UseTexture(motion, AccessFlags.Read);
@@ -370,6 +378,8 @@ namespace Illusion.Rendering.UnityRHI
                         {
                             CommandBuffer commandBuffer =
                                 CommandBufferHelpers.GetNativeCommandBuffer(unsafeContext.cmd);
+                            if (data.Context.NeedsRenderTargetBinding)
+                                data.Context.BindRenderTargets(commandBuffer, data.Color, data.Output, data.Motion, data.Depth);
                             data.Context.Record(commandBuffer, data.Parameters);
                         }
                         catch (Exception exception)

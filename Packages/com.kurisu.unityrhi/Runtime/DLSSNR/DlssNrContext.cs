@@ -1,4 +1,6 @@
 using System;
+using System.Runtime.InteropServices;
+using UnityEngine.Rendering;
 
 namespace UnityRhi
 {
@@ -50,6 +52,11 @@ namespace UnityRhi
     /// </summary>
     public sealed class DlssNrContext : IDisposable
     {
+        private const uint BindRenderTargetsCommand = 0x4E52;
+
+        [DllImport(Interop.NativeMethods.PluginName)]
+        private static extern IntPtr UnityRhiGetDlssNrBatchedBindCallback();
+
         private readonly int _instanceId;
         private bool _disposed;
 
@@ -64,18 +71,54 @@ namespace UnityRhi
 
         public void Record(CommandList commandList, DlssNrDispatchDesc desc)
         {
-            if (_disposed) throw new ObjectDisposedException(nameof(DlssNrContext));
-            if (commandList == null) throw new ArgumentNullException(nameof(commandList));
-            if (desc == null) throw new ArgumentNullException(nameof(desc));
+            ValidateDispatch(commandList, desc);
             if (ReferenceEquals(desc.Color, desc.Output))
                 throw new ArgumentException("DLSSNR color and output textures must be distinct.", nameof(desc));
 
-            var command = new CommandWire.DlssNrDispatchPayload
+            ulong color = Handle(desc.Color, nameof(desc.Color));
+            ulong output = Handle(desc.Output, nameof(desc.Output));
+            ulong motion = Handle(desc.MotionVectors, nameof(desc.MotionVectors));
+            ulong depth = Handle(desc.Depth, nameof(desc.Depth));
+            var command = CreatePayload(desc);
+            command.Color = color;
+            command.Output = output;
+            command.MotionVectors = motion;
+            command.Depth = depth;
+            commandList.DispatchDlssNr(command, desc.Color, desc.Output, desc.MotionVectors, desc.Depth);
+        }
+
+        public void BindRenderTargets(CommandBuffer commandBuffer, RenderTargetIdentifier color,
+            RenderTargetIdentifier output, RenderTargetIdentifier motion, RenderTargetIdentifier depth)
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(DlssNrContext));
+            if (commandBuffer == null) throw new ArgumentNullException(nameof(commandBuffer));
+
+            IntPtr callback = UnityRhiGetDlssNrBatchedBindCallback();
+            if (callback == IntPtr.Zero)
+                throw new InvalidOperationException("DLSSNR render-target binding is unavailable.");
+
+            uint id = checked((uint)_instanceId);
+            commandBuffer.IssuePluginCustomBlit(callback, BindRenderTargetsCommand, color, output, id, 0);
+            commandBuffer.IssuePluginCustomBlit(callback, BindRenderTargetsCommand, motion, depth, id, 1);
+        }
+
+        public void RecordWithBoundRenderTargets(CommandList commandList, DlssNrDispatchDesc desc)
+        {
+            ValidateDispatch(commandList, desc);
+            commandList.DispatchDlssNrWithBoundRenderTargets(CreatePayload(desc));
+        }
+
+        private void ValidateDispatch(CommandList commandList, DlssNrDispatchDesc desc)
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(DlssNrContext));
+            if (commandList == null) throw new ArgumentNullException(nameof(commandList));
+            if (desc == null) throw new ArgumentNullException(nameof(desc));
+        }
+
+        private CommandWire.DlssNrDispatchPayload CreatePayload(DlssNrDispatchDesc desc)
+        {
+            return new CommandWire.DlssNrDispatchPayload
             {
-                Color = Handle(desc.Color, nameof(desc.Color)),
-                Output = Handle(desc.Output, nameof(desc.Output)),
-                MotionVectors = Handle(desc.MotionVectors, nameof(desc.MotionVectors)),
-                Depth = Handle(desc.Depth, nameof(desc.Depth)),
                 InputWidth = Dimension(desc.InputWidth, nameof(desc.InputWidth)),
                 InputHeight = Dimension(desc.InputHeight, nameof(desc.InputHeight)),
                 OutputWidth = Dimension(desc.OutputWidth, nameof(desc.OutputWidth)),
@@ -95,8 +138,6 @@ namespace UnityRhi
                 Preset = (byte)desc.Preset,
                 Style = (byte)desc.Style,
             };
-            commandList.DispatchDlssNr(command, desc.Color, desc.Output,
-                desc.MotionVectors, desc.Depth);
         }
 
         public void Dispose()
