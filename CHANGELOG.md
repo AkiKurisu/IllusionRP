@@ -5,15 +5,22 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## [1.4.5] - 2026-11-14
+## [1.4.5] - 2026-12-05
 
 ### Added
 
 - Add opt-in custom Lit lighting and native extra color-pass authoring.
 - Share material pass synchronization with runtime editors.
+- Add offscreen capture with Ceres, so high-resolution screenshots no longer need to wait for temporal effects to warm up and can retain DLSS Neural Rendering.
+
+### Changed
+
+- Reduce main-thread stalls when DLSS Neural Rendering starts on a camera or changes resolution.
 
 ### Fixed
 
+- Release ray traced global illumination resources promptly after offscreen captures to limit memory buildup during repeated screenshots.
+- Apply receiver-side shadow bias consistently across light types.
 - Support reused passes with source-relative includes, helper resource parameters and anisotropic samplers in inline evaluators.
 - Fix optical input types, refraction color requirements and destroyed shadow materials.
 - Restore GGX environment highlights for Fabric Fiber when sheen is disabled.
