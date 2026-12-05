@@ -953,7 +953,8 @@ namespace Illusion.Rendering.PostProcessing
 				builder.SetRenderFunc(static (UpsamplePassData data, RasterGraphContext context) =>
 				{
 					data.VolumetricFogMaterial.SetTexture(ShaderIDs._VolumetricFogTexture, data.VolumetricFogTexture);
-					
+					data.VolumetricFogMaterial.SetTexture(ShaderIDs._DownsampledCameraDepthTexture, data.DownsampledDepthTexture);
+
 					Blitter.BlitTexture(context.cmd, data.CameraColorTexture, Vector2.one, data.VolumetricFogMaterial, data.PassIndex);
 				});
 
