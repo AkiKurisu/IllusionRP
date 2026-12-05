@@ -218,6 +218,37 @@ namespace UnityEngine.Rendering.Universal
             return renderPipelineAsset.m_RendererDataList[renderPipelineAsset.m_DefaultRendererIndex];
         }
 
+        internal static ScriptableRendererData GetRendererData(UniversalRenderPipelineAsset asset, ScriptableRenderer renderer)
+        {
+            var renderers = asset.renderers;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == renderer)
+                    return asset.m_RendererDataList[i];
+            }
+
+            return null;
+        }
+
+        internal static void ConfigureOffscreenCapture(in CameraData data)
+        {
+            var camera = data.universalCameraData;
+            var descriptor = camera.cameraTargetDescriptor;
+            descriptor.width = camera.pixelWidth;
+            descriptor.height = camera.pixelHeight;
+            descriptor.useDynamicScale = false;
+            camera.cameraTargetDescriptor = descriptor;
+            camera.scaledWidth = descriptor.width;
+            camera.scaledHeight = descriptor.height;
+            camera.renderScale = 1f;
+            camera.imageScalingMode = ImageScalingMode.None;
+            camera.upscalingFilter = ImageUpscalingFilter.Linear;
+            if (camera.antialiasing == AntialiasingMode.TemporalAntiAliasing)
+                camera.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            camera.SetViewProjectionAndJitterMatrix(camera.GetViewMatrix(), camera.GetProjectionMatrixNoJitter(),
+                Matrix4x4.identity);
+        }
+
         /// <summary>
         /// Convert uint to valid rendering layers.
         /// </summary>

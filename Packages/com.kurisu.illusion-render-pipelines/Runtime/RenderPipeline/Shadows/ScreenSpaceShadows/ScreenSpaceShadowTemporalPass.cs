@@ -94,8 +94,17 @@ namespace Illusion.Rendering.Shadows
             // No owned RTHandles in this pass.
         }
 
+        internal static bool ShouldFilter(PercentageCloserSoftShadows settings, bool offscreenCapture) =>
+            offscreenCapture ? settings.shadowSpatialDenoise.value : settings.shadowTemporalAccumulation.value;
+
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
+            if (_rendererData.IsOffscreenCapture)
+            {
+                RecordOffscreenCapture(renderGraph, frameData);
+                return;
+            }
+
             if (!_rendererData.PCSSShadowSampling || _rendererData.ScreenSpaceShadowsRT == null || !_rendererData.ScreenSpaceShadowsRT.IsValid())
             {
                 return;
@@ -149,7 +158,7 @@ namespace Illusion.Rendering.Shadows
                     useColorShadow, supportsAdditionalDirectional);
             float historyValidity = EvaluateHistoryValidity(lightData, in perObjectShadowLight,
                 hasHistoryDepth, hasHistoryNormal, shadowHistoryReallocated);
-            // Screenshot capture warmup needs one valid temporal shadow history before readback.
+            // Temporal capture diagnostics report whether the realtime shadow history is valid.
             ref var captureShadowState = ref _rendererData.CurrentScreenSpaceShadowTemporalState;
             captureShadowState.ActiveThisFrame = true;
             captureShadowState.HistoryValidThisFrame = historyValidity > 0.0f;
@@ -279,6 +288,29 @@ namespace Illusion.Rendering.Shadows
             TextureHandle finalShadowTexture = useColorShadow
                 ? temporalOutputTexture
                 : finalShadowSignalTexture;
+            RecordSpatialContactAndPublish(renderGraph, cameraData, pcssParams, finalShadowTexture, currentDepthTexture,
+                currentNormalTexture, width, height, viewCount, resolutionMultiplier, useColorShadow);
+        }
+
+        private void RecordOffscreenCapture(RenderGraph renderGraph, ContextContainer frameData)
+        {
+            if (!frameData.Contains<ScreenSpaceShadowsPass.OffscreenFilterInput>())
+                return;
+
+            var resource = frameData.Get<UniversalResourceData>();
+            var cameraData = frameData.Get<UniversalCameraData>();
+            var pcssParams = VolumeManager.instance.stack.GetComponent<PercentageCloserSoftShadows>();
+            var sourceShadowTexture = frameData.Get<ScreenSpaceShadowsPass.OffscreenFilterInput>().Texture;
+            RecordSpatialContactAndPublish(renderGraph, cameraData, pcssParams, sourceShadowTexture,
+                GetCurrentShadowDepthTexture(frameData, resource), resource.cameraNormalsTexture,
+                cameraData.cameraTargetDescriptor.width, cameraData.cameraTargetDescriptor.height,
+                IllusionRendererData.MaxViewCount, Vector4.one, _rendererData.AdditionalDirectionalPerObjectShadows);
+        }
+
+        private void RecordSpatialContactAndPublish(RenderGraph renderGraph, UniversalCameraData cameraData,
+            PercentageCloserSoftShadows pcssParams, TextureHandle finalShadowTexture, TextureHandle currentDepthTexture,
+            TextureHandle currentNormalTexture, int width, int height, int viewCount, Vector4 resolutionMultiplier, bool useColorShadow)
+        {
             if (pcssParams.shadowSpatialDenoise.value)
             {
                 TextureHandle denoiseIntermediate = renderGraph.CreateTexture(new TextureDesc(width, height)

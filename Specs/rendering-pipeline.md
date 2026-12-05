@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.4.4 |
 | Status | Living |
-| Date | 2026-10-29 |
+| Date | 2026-12-04 |
 | Related Specs | [Render Resources](render-resources.md), [Materials and Shaders](materials-and-shaders.md) |
 
 IllusionRP extends URP's Universal Renderer through a renderer feature rather than owning a separate raster pipeline. Forward and Forward+ are the supported material paths. URP retains its standard stages; IllusionRP inserts feature work and publishes the state its materials consume.
@@ -61,6 +61,7 @@ New dependencies use explicit recorded resource chains or distinct injection poi
 | Reflection | No opaque SSR/SSGI, contact or PCSS sampling, depth pyramid, relight, subsurface, wet surfaces or DLSS. Exposure is neutral and captured radiance stays scene-linear. |
 | Preview | No IllusionRP screen-space lighting, per-object/area shadows, relighting, subsurface, wet surfaces, transparency extensions or post-processing work; relevant outputs are neutral. |
 | Offscreen depth | No screen-space lighting pyramid, AO, SSR, SSGI, wet or water-reflection work; refraction is neutral. |
+| Offscreen capture | Game camera explicitly submitted under [Offscreen Capture](offscreen-capture.md). |
 | Probe bake capture | Only the capture chain, without unrelated IllusionRP effects. |
 
 Pass instances may be shared between cameras; temporal contents must not be. Every camera establishes its own state and valid bindings before consumption.
@@ -70,6 +71,8 @@ Pass instances may be shared between cameras; temporal contents must not be. Eve
 This optional full-resolution stage replaces post-processed color using matching color, depth and motion inputs. It requires its backend/runtime on supported Windows DX12 configurations. Only final-resolving Game cameras with post-processing participate; HDR output, XR and unavailable backends bypass it with diagnostics.
 
 Each camera owns its context. Size, configuration, camera cuts, projection changes or skipped work invalidate history; explicit reset affects all contexts. Initialization/dispatch failure preserves the input image. Input debug displays prepared inputs without evaluation.
+
+Unity owns the input and output textures. The DX12 backend binds these textures to the camera context on the render thread before its first dispatch, rather than synchronously resolving native texture handles on the main thread. The prepared inputs, native dispatch and output resolve stay ordered on Unity's graphics queue for both real-time and offscreen cameras.
 
 ## Runtime switches
 

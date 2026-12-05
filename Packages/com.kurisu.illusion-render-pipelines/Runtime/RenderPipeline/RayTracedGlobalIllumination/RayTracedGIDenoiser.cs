@@ -32,7 +32,7 @@ namespace Illusion.Rendering
 
         void Record(RenderGraph renderGraph, Camera camera, in RayTracedGIDenoiserInputs inputs, bool resetHistory);
 
-        void Release(int cameraId);
+        void Release(int cameraId, bool gpuCompleted = false);
     }
 
     internal static class RayTracedGIDenoiserLoader

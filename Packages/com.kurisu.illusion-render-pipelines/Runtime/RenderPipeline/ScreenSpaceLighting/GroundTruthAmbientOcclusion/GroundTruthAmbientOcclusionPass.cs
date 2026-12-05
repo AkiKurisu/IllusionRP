@@ -216,12 +216,20 @@ namespace Illusion.Rendering
 
             // Update properties
             int frameCount = (int)_rendererData.FrameCount;
+            int stepCount = settings.stepCount.value;
+            int directionCount = settings.directionCount.value;
+            if (_rendererData.IsOffscreenCapture)
+            {
+                stepCount = Mathf.Max(stepCount, 8);
+                directionCount = Mathf.Max(directionCount, 3);
+            }
+
             float radius = _rendererData.ScaleWorldDistance(settings.radius.value);
             var aoParams0 = new Vector4(
                 Mathf.Clamp(settings.thickness.value * settings.thickness.value, 0.0f, 0.99f),
                 _aoPassDescriptor.height * invHalfTanFov * 0.25f,
                 radius,
-                settings.stepCount.value
+                stepCount
             );
 
             var aoParams1 = new Vector4(
@@ -244,9 +252,9 @@ namespace Illusion.Rendering
             float radInPixels = Mathf.Max(16, settings.maximumRadiusInPixels.value * Mathf.Sqrt(scaleFactor));
 
             var aoParams2 = new Vector4(
-                settings.directionCount.value,
+                directionCount,
                 1.0f / downsampleDivider, // Downsampling
-                1.0f / (settings.stepCount.value + 1.0f),
+                1.0f / (stepCount + 1.0f),
                 radInPixels
             );
             

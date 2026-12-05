@@ -84,11 +84,12 @@ namespace Illusion.Rendering.RayTracedGlobalIllumination.UnityRHI
             });
         }
 
-        public void Release(int cameraId)
+        public void Release(int cameraId, bool gpuCompleted = false)
         {
             if (!_contexts.Remove(cameraId, out var context))
                 return;
-            global::UnityRhi.RhiCore.WaitForGpuIdle();
+            if (!gpuCompleted)
+                global::UnityRhi.RhiCore.WaitForGpuIdle();
             context.Dispose();
         }
 

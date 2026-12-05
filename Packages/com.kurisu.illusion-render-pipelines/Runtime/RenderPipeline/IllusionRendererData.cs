@@ -66,7 +66,7 @@ namespace Illusion.Rendering
     }
 
     /// <summary>
-    /// Reasons a camera is not ready for a stable offline capture.
+    /// Reasons a camera's realtime temporal history is not ready.
     /// </summary>
     [Flags]
     public enum IllusionTemporalCaptureBlockers
@@ -82,7 +82,7 @@ namespace Illusion.Rendering
     }
 
     /// <summary>
-    /// Per-camera temporal history readiness used by screenshot tools that render hidden warmup cameras.
+    /// Per-camera realtime temporal history readiness.
     /// </summary>
     public readonly struct IllusionTemporalCaptureStatus
     {
@@ -223,6 +223,9 @@ namespace Illusion.Rendering
         /// Color texture before post-processing of previous frame
         /// </summary>
         public RTHandle CameraPreviousColorTextureRT;
+
+        internal OffscreenCaptureSession OffscreenCapture { get; private set; }
+        internal bool IsOffscreenCapture => OffscreenCapture != null;
 
         /// <summary>
         /// Forward rendering path thin gbuffer
@@ -662,6 +665,7 @@ namespace Illusion.Rendering
         {
             Active = this;
             UpdateCameraData(cameraData);
+            OffscreenCapture = OffscreenCaptureSession.Get(_camera);
             _currentCameraState = GetOrCreateCameraState(_camera);
             _currentCameraState.FrameCount++;
             _currentCameraState.BeginFrame();
@@ -687,6 +691,7 @@ namespace Illusion.Rendering
             _cameraStates.Clear();
             _staleCameraStateKeys.Clear();
             _currentCameraState = null;
+            OffscreenCapture = null;
             CameraPreviousColorTextureRT?.Release();
             DepthPyramidMipLevelOffsetsBuffer?.Release();
             ScreenSpaceShadowsRT?.Release();
@@ -867,7 +872,7 @@ namespace Illusion.Rendering
         /// Reports whether a camera has enough temporal history for a stable high-resolution capture.
         /// </summary>
         /// <remarks>
-        /// External screenshot tools use this to warm up isolated cameras without relying on a fixed delay.
+        /// This reports realtime history availability. Offscreen capture does not wait on these diagnostics.
         /// </remarks>
         public bool TryGetTemporalCaptureStatus(Camera camera, out IllusionTemporalCaptureStatus status)
         {
@@ -958,6 +963,20 @@ namespace Illusion.Rendering
                 screenSpaceShadowTemporalActive,
                 blockers);
             return true;
+        }
+
+        internal void ReleaseOffscreenCaptureCamera(Camera camera)
+        {
+            if (!_cameraStates.Remove(camera, out var cameraState))
+                return;
+
+            if (_currentCameraState == cameraState)
+            {
+                _currentCameraState = null;
+                OffscreenCapture = null;
+            }
+
+            cameraState.Dispose();
         }
 
         private void PruneStaleCameraStates()
@@ -1119,6 +1138,12 @@ namespace Illusion.Rendering
         {
             var resource = frameData.Get<UniversalResourceData>();
             var cameraData = frameData.Get<UniversalCameraData>();
+            if (OffscreenCapture != null)
+            {
+                isNewFrame = OffscreenCapture.SeedSubmitted && !OffscreenCapture.IsSeed;
+                return isNewFrame ? OffscreenCapture.GetSeedColor() : null;
+            }
+
             // Using color pyramid
             if (cameraData.cameraType is CameraType.Game or CameraType.SceneView)
             {

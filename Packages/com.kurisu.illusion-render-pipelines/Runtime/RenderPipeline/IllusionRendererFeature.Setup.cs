@@ -131,7 +131,9 @@ namespace Illusion.Rendering
                     passData.PreviousFrameColor = renderGraph.ImportTexture(previousFrameRT);
                     builder.UseTexture(passData.PreviousFrameColor);
                     
-                    var motionVectorColorRT = resource.motionVectorColor;
+                    var motionVectorColorRT = _rendererData.IsOffscreenCapture
+                        ? renderGraph.ImportTexture(_rendererData.GetBlackTextureRT())
+                        : resource.motionVectorColor;
                     passData.MotionVectorColor = motionVectorColorRT;
                     builder.UseTexture(motionVectorColorRT);
 

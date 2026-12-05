@@ -26,7 +26,7 @@ namespace Illusion.Rendering
             outPrevExposure = CurrentExposureTextures.Current;
             outNextExposure = CurrentExposureTextures.Previous;
 
-            if (ResetPostProcessingHistory)
+            if (ResetPostProcessingHistory || IsOffscreenCapture)
             {
                 // For Dynamic Exposure, we need to undo the pre-exposure from the color buffer to calculate the correct one
                 // When we reset history we must setup neutral value
@@ -37,6 +37,8 @@ namespace Illusion.Rendering
         public RTHandle GetExposureTexture()
         {
             if (!ExposureControlEnabled) return _emptyExposureTexture;
+            if (IsOffscreenCapture && !IsExposureFixed())
+                return OffscreenCapture.LockedExposure ?? _emptyExposureTexture;
             // Note: GetExposureTexture(camera) must be call AFTER the call of DoFixedExposure to be correctly taken into account
             // When we use Dynamic Exposure and we reset history we can't use pre-exposure (as there is no information)
             // For this reasons we put neutral value at the beginning of the frame in Exposure textures and
@@ -63,9 +65,26 @@ namespace Illusion.Rendering
         public RTHandle GetPreviousExposureTexture()
         {
             if (!ExposureControlEnabled) return _emptyExposureTexture;
+            if (IsOffscreenCapture)
+                return GetExposureTexture();
             // If the history was reset in the previous frame, then the history buffers were actually rendered with a neutral EV100 exposure multiplier
             return DidResetPostProcessingHistoryInLastFrame && !IsExposureFixed() ?
                 _emptyExposureTexture : GetExposureTextureHandle(CurrentExposureTextures.Previous);
+        }
+
+        internal void LockOffscreenExposure()
+        {
+            var capture = OffscreenCapture;
+            if (capture == null || capture.SeedSubmitted || IsExposureFixed())
+                return;
+
+            if (capture.Source && _cameraStates.TryGetValue(capture.Source, out var source)
+                && source.FrameCount != 0 && !source.ResetPostProcessingHistory)
+            {
+                capture.LockedExposure = source.DidResetPostProcessingHistoryInLastFrame
+                    ? source.ExposureTextures.Previous
+                    : source.ExposureTextures.Current;
+            }
         }
 
         public bool IsExposureFixed()

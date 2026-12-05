@@ -161,7 +161,7 @@ namespace Illusion.Rendering
             _targetDescriptor.height = Mathf.CeilToInt(_rtHeight);
             _targetDescriptor.enableRandomWrite = _tracingInCS;
             
-            if (!_transparent && (_needAccumulate || useRenderGraph))
+            if (!_transparent && !_rendererData.IsOffscreenCapture && (_needAccumulate || useRenderGraph))
             {
                 bool accumulationHistoryReallocated =
                     AllocateScreenSpaceAccumulationHistoryBuffer(_isDownsampling ? 0.5f : 1.0f);
@@ -368,6 +368,7 @@ namespace Illusion.Rendering
             public int ViewCount;
             public ComputeBuffer OffsetBuffer;
             public bool UsePBRAlgo;
+            public bool Accumulate;
             public bool UseAsync;
             public bool PreviousAccumNeedClear;
             public bool ValidColorPyramid;
@@ -611,8 +612,9 @@ namespace Illusion.Rendering
         private TextureHandle RenderSSRComputePass(RenderGraph renderGraph, TextureHandle hitPointTexture,
             TextureHandle depthStencilTexture, TextureHandle sourceDepthTexture, TextureHandle normalTexture, TextureHandle depthPyramidTexture,
             TextureHandle colorPyramidTexture, TextureHandle motionVectorTexture, TextureHandle ssrAccum, 
-            TextureHandle ssrAccumPrev, bool useAsyncCompute, bool isNewFrame)
+            TextureHandle ssrAccumPrev, bool useAsyncCompute, bool isNewFrame, bool offscreenCapture = false)
         {
+            bool accumulate = _needAccumulate && !offscreenCapture;
             using (var builder = renderGraph.AddComputePass<CombinedSSRPassData>(
                        _transparent ? "Render Transparent SSR" : "Render SSR", out var passData))
             {
@@ -629,7 +631,7 @@ namespace Illusion.Rendering
 #else
                 bool debugDisplay = IllusionRuntimeRenderingConfig.Get().EnableScreenSpaceReflectionDebug;
 #endif
-                if (_needAccumulate)
+                if (accumulate)
                 {
                     if (debugDisplay)
                     {
@@ -666,6 +668,7 @@ namespace Illusion.Rendering
                 passData.ViewCount = IllusionRendererData.MaxViewCount;
                 passData.OffsetBuffer = _rendererData.DepthMipChainInfo.GetOffsetBufferData(_rendererData.DepthPyramidMipLevelOffsetsBuffer);
                 passData.UsePBRAlgo = _needAccumulate;
+                passData.Accumulate = accumulate;
                 passData.UseAsync = useAsyncCompute;
                 passData.PreviousAccumNeedClear = _previousAccumNeedClear;
                 passData.ValidColorPyramid = isNewFrame;
@@ -696,7 +699,7 @@ namespace Illusion.Rendering
                 builder.UseTexture(ssrAccum, AccessFlags.ReadWrite);
                 passData.SsrAccum = ssrAccum;
                 
-                if (_needAccumulate)
+                if (accumulate)
                 {
                     builder.UseTexture(ssrAccumPrev, AccessFlags.ReadWrite);
                     passData.SsrAccumPrev = ssrAccumPrev;
@@ -724,12 +727,12 @@ namespace Illusion.Rendering
                     CoreUtils.SetKeyword(ctx.cmd, "TRANSPARENT_SSR", data.Transparent);
                     
                     // Clear operations
-                    if (data.UsePBRAlgo || data.UseAsync)
+                    if (data.Accumulate || data.UseAsync)
                     {
                         ClearColorBuffer2D(data, ctx.cmd, data.SsrAccum, Color.clear, data.UseAsync);
                     }
                     
-                    if (data.UsePBRAlgo && data.PreviousAccumNeedClear)
+                    if (data.Accumulate && data.PreviousAccumNeedClear)
                     {
                         ClearColorBuffer2D(data, ctx.cmd, data.SsrAccumPrev, Color.clear, data.UseAsync);
                     }
@@ -792,7 +795,7 @@ namespace Illusion.Rendering
                     }
 
                     // Accumulation pass (PBR mode only)
-                    if (data.UsePBRAlgo)
+                    if (data.Accumulate)
                     {
                         if (!data.ValidColorPyramid)
                         {
@@ -824,6 +827,32 @@ namespace Illusion.Rendering
             }
         }
         
+        private TextureHandle RenderOffscreenCapturePass(RenderGraph renderGraph, TextureHandle hitPointTexture,
+            TextureHandle depthStencilTexture, TextureHandle normalTexture, TextureHandle depthPyramidTexture,
+            TextureHandle colorPyramidTexture, TextureHandle motionVectorTexture, bool isNewFrame)
+        {
+            var lighting = renderGraph.CreateTexture(new TextureDesc(_rtWidth, _rtHeight)
+            {
+                colorFormat = GraphicsFormat.R16G16B16A16_SFloat,
+                clearBuffer = true,
+                clearColor = Color.clear,
+                enableRandomWrite = _reprojectInCS,
+                name = "Offscreen Capture SSR Lighting"
+            });
+
+            if (_tracingInCS && _reprojectInCS)
+            {
+                return RenderSSRComputePass(renderGraph, hitPointTexture, depthStencilTexture, depthStencilTexture,
+                    normalTexture, depthPyramidTexture, colorPyramidTexture, motionVectorTexture,
+                    lighting, default, false, isNewFrame, offscreenCapture: true);
+            }
+
+            var tracedHitPoint = RenderTracingRasterPass(renderGraph, hitPointTexture, depthStencilTexture,
+                normalTexture, depthPyramidTexture);
+            return RenderReprojectionRasterPass(renderGraph, tracedHitPoint, colorPyramidTexture,
+                motionVectorTexture, normalTexture, lighting);
+        }
+
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
             WetSurfaceFrameData wetData = frameData.GetOrCreate<WetSurfaceFrameData>();
@@ -855,17 +884,21 @@ namespace Illusion.Rendering
             PrepareSSRData(ref renderingData, true);
             PrepareVariables(ref renderingData.cameraData);
 
-            // Screenshot capture warmup waits until accumulation history survives a frame without reset.
-            ref var captureSsrState = ref _rendererData.CurrentScreenSpaceReflectionHistoryState;
-            captureSsrState.ActiveThisFrame = true;
-            captureSsrState.AccumulationActiveThisFrame = _needAccumulate;
-            captureSsrState.HistoryValidThisFrame = !_needAccumulate
-                                                    || (!_previousAccumNeedClear
-                                                        && !captureSsrState.HistoryReallocatedThisFrame
-                                                        && _rendererData.FrameCount > 3);
+            bool offscreenCapture = _rendererData.IsOffscreenCapture;
+            if (!offscreenCapture)
+            {
+                // Accumulation history is only ready once it survives a frame without reset.
+                ref var captureSsrState = ref _rendererData.CurrentScreenSpaceReflectionHistoryState;
+                captureSsrState.ActiveThisFrame = true;
+                captureSsrState.AccumulationActiveThisFrame = _needAccumulate;
+                captureSsrState.HistoryValidThisFrame = !_needAccumulate
+                                                        || (!_previousAccumNeedClear
+                                                            && !captureSsrState.HistoryReallocatedThisFrame
+                                                            && _rendererData.FrameCount > 3);
+            }
 
             // Determine async compute usage
-            bool useAsyncCompute = _reprojectInCS && _tracingInCS && _needAccumulate 
+            bool useAsyncCompute = !offscreenCapture && _reprojectInCS && _tracingInCS && _needAccumulate
                                    && IllusionRuntimeRenderingConfig.Get().EnableAsyncCompute;
             
             // Get input textures from renderer
@@ -879,7 +912,7 @@ namespace Illusion.Rendering
             TextureHandle colorPyramidTexture = renderGraph.ImportTexture(preFrameColorRT);
             
             // Set global textures for SSR
-            if (!isNewFrame)
+            if (!isNewFrame || offscreenCapture)
             {
                 motionVectorTexture = renderGraph.ImportTexture(_rendererData.GetBlackTextureRT());
             }
@@ -897,7 +930,13 @@ namespace Illusion.Rendering
             });
 
             TextureHandle finalResult;
-            if (_tracingInCS && _reprojectInCS)
+            // @IllusionRP: Capture preserves PBR reconstruction without updating reflection history.
+            if (offscreenCapture)
+            {
+                finalResult = RenderOffscreenCapturePass(renderGraph, hitPointTexture, depthStencilTexture, normalTexture,
+                    depthPyramidTexture, colorPyramidTexture, motionVectorTexture, isNewFrame);
+            }
+            else if (_tracingInCS && _reprojectInCS)
             {
                 var ssrAccumRT = _rendererData.GetCurrentFrameRT((int)IllusionFrameHistoryType.ScreenSpaceReflectionAccumulation);
                 TextureHandle ssrAccum = renderGraph.ImportTexture(ssrAccumRT);
@@ -1001,7 +1040,7 @@ namespace Illusion.Rendering
             TextureHandle waterNormal = renderGraph.ImportTexture(_rendererData.WaterSSRNormalRT);
             TextureHandle depthPyramid = renderGraph.ImportTexture(_rendererData.DepthPyramidRT);
             TextureHandle previousColor = renderGraph.ImportTexture(previousColorRT);
-            TextureHandle motionVectors = colorHistoryValid
+            TextureHandle motionVectors = colorHistoryValid && !_rendererData.IsOffscreenCapture
                 ? resources.motionVectorColor
                 : renderGraph.ImportTexture(_rendererData.GetBlackTextureRT());
 

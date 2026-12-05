@@ -82,6 +82,8 @@ namespace Illusion.Rendering
 
         private bool _needDenoise;
 
+        private const int OffscreenCaptureSampleCount = 4;
+
         // Constant buffer structure matching the compute shader
         private struct ScreenSpaceGlobalIlluminationVariables
         {
@@ -182,7 +184,9 @@ namespace Illusion.Rendering
             public int ViewCount;
             public ComputeBuffer OffsetBuffer;
             public bool IsNewFrame;
-            
+            public int OffscreenCaptureSampleIndex;
+            public TextureHandle PreviousSignalTexture;
+
             public TextureHandle HitPointTexture;
             public TextureHandle DepthPyramidTexture;
             public TextureHandle NormalTexture;
@@ -329,14 +333,15 @@ namespace Illusion.Rendering
             return commonHistoryValidity > 0.0f && !historyReallocated && !nonConsecutiveFrame ? 1.0f : 0.0f;
         }
 
-        private TextureHandle RenderTracePass(RenderGraph renderGraph, TextureHandle depthPyramidTexture, 
-            TextureHandle normalTexture, bool useAsyncCompute)
+        private TextureHandle RenderTracePass(RenderGraph renderGraph, TextureHandle depthPyramidTexture,
+            TextureHandle normalTexture, bool useAsyncCompute, TextureHandle hitPoint = default,
+            ScreenSpaceGlobalIlluminationVariables? captureVariables = null)
         {
             using (var builder = renderGraph.AddComputePass<TracePassData>("SSGI Trace", out var passData))
             {
                 builder.EnableAsyncCompute(useAsyncCompute);
                 
-                passData.Variables = _giVariables;
+                passData.Variables = captureVariables ?? _giVariables;
                 passData.ComputeShader = _ssgiComputeShader;
                 passData.TraceKernel = _halfResolution ? _traceHalfKernel : _traceKernel;
                 passData.Width = _rtWidth;
@@ -345,14 +350,17 @@ namespace Illusion.Rendering
                 passData.OffsetBuffer = _rendererData.DepthMipChainInfo.GetOffsetBufferData(
                     _rendererData.DepthPyramidMipLevelOffsetsBuffer);
                 
-                // Create output texture
-                var hitPointDesc = new TextureDesc(_rtWidth, _rtHeight, false, false)
+                if (!hitPoint.IsValid())
                 {
-                    colorFormat = GraphicsFormat.R16G16_SFloat,
-                    enableRandomWrite = true,
-                    name = "SSGI Hit Point"
-                };
-                var hitPoint = renderGraph.CreateTexture(hitPointDesc);
+                    // Create output texture
+                    var hitPointDesc = new TextureDesc(_rtWidth, _rtHeight, false, false)
+                    {
+                        colorFormat = GraphicsFormat.R16G16_SFloat,
+                        enableRandomWrite = true,
+                        name = "SSGI Hit Point"
+                    };
+                    hitPoint = renderGraph.CreateTexture(hitPointDesc);
+                }
                 builder.UseTexture(hitPoint, AccessFlags.Write);
                 passData.HitPointTexture = hitPoint;
                 
@@ -383,7 +391,7 @@ namespace Illusion.Rendering
                     int tilesY = IllusionRenderingUtils.DivRoundUp(data.Height, 8);
                     context.cmd.DispatchCompute(data.ComputeShader, data.TraceKernel, tilesX, tilesY, data.ViewCount);
                 });
-                
+
                 return passData.HitPointTexture;
             }
         }
@@ -392,13 +400,14 @@ namespace Illusion.Rendering
             TextureHandle hitPointTexture, TextureHandle depthPyramidTexture, TextureHandle normalTexture,
             TextureHandle motionVectorTexture, TextureHandle colorPyramidTexture, TextureHandle historyDepthTexture,
             TextureHandle exposureTexture, TextureHandle prevExposureTexture, bool isNewFrame, bool useAsyncCompute,
-            PRTShaderBindings probeVolumes)
+            PRTShaderBindings probeVolumes, TextureHandle output = default, TextureHandle previousSignal = default,
+            ScreenSpaceGlobalIlluminationVariables? captureVariables = null, int offscreenCaptureSampleIndex = 0)
         {
             using (var builder = renderGraph.AddComputePass<ReprojectPassData>("SSGI Reproject", out var passData))
             {
                 builder.EnableAsyncCompute(useAsyncCompute);
                 
-                passData.Variables = _giVariables;
+                passData.Variables = captureVariables ?? _giVariables;
                 passData.ComputeShader = _ssgiComputeShader;
                 passData.ReprojectKernel = _halfResolution ? _reprojectHalfKernel : _reprojectKernel;
                 passData.Width = _rtWidth;
@@ -407,17 +416,26 @@ namespace Illusion.Rendering
                 passData.OffsetBuffer = _rendererData.DepthMipChainInfo.GetOffsetBufferData(
                     _rendererData.DepthPyramidMipLevelOffsetsBuffer);
                 passData.IsNewFrame = isNewFrame;
+                passData.OffscreenCaptureSampleIndex = offscreenCaptureSampleIndex;
                 passData.ProbeVolumes = probeVolumes;
                 probeVolumes.DeclareReads(builder);
                 
-                // Create output texture
-                var outputDesc = new TextureDesc(_rtWidth, _rtHeight, false, false)
+                if (!previousSignal.IsValid())
+                    previousSignal = renderGraph.ImportTexture(_rendererData.GetBlackTextureRT());
+                builder.UseTexture(previousSignal);
+                passData.PreviousSignalTexture = previousSignal;
+
+                if (!output.IsValid())
                 {
-                    colorFormat = GraphicsFormat.B10G11R11_UFloatPack32,
-                    enableRandomWrite = true,
-                    name = "SSGI Output"
-                };
-                var output = renderGraph.CreateTexture(outputDesc);
+                    // Create output texture
+                    var outputDesc = new TextureDesc(_rtWidth, _rtHeight, false, false)
+                    {
+                        colorFormat = GraphicsFormat.B10G11R11_UFloatPack32,
+                        enableRandomWrite = true,
+                        name = "SSGI Output"
+                    };
+                    output = renderGraph.CreateTexture(outputDesc);
+                }
                 builder.UseTexture(output, AccessFlags.Write);
                 passData.OutputTexture = output;
                 
@@ -464,13 +482,17 @@ namespace Illusion.Rendering
                     context.cmd.SetComputeTextureParam(data.ComputeShader, data.ReprojectKernel,
                         IllusionShaderProperties._PrevExposureTexture, data.PrevExposureTexture);
                     context.cmd.SetComputeTextureParam(data.ComputeShader, data.ReprojectKernel,
+                        Properties.OffscreenCapturePreviousSignalTexture, data.PreviousSignalTexture);
+                    context.cmd.SetComputeIntParam(data.ComputeShader, Properties.OffscreenCaptureSampleIndex,
+                        data.OffscreenCaptureSampleIndex);
+                    context.cmd.SetComputeTextureParam(data.ComputeShader, data.ReprojectKernel,
                         Properties.IndirectDiffuseTextureRW, data.OutputTexture);
                     
                     int tilesX = IllusionRenderingUtils.DivRoundUp(data.Width, 8);
                     int tilesY = IllusionRenderingUtils.DivRoundUp(data.Height, 8);
                     context.cmd.DispatchCompute(data.ComputeShader, data.ReprojectKernel, tilesX, tilesY, data.ViewCount);
                 });
-                
+
                 return passData.OutputTexture;
             }
         }
@@ -641,13 +663,15 @@ namespace Illusion.Rendering
             }
         }
         
-        private void RenderInitializeDiffuseDenoiserPass(RenderGraph renderGraph)
+        private void RenderInitializeDiffuseDenoiserPass(RenderGraph renderGraph, BufferHandle pointDistribution = default)
         {
             using (var builder = renderGraph.AddComputePass<InitializeDiffuseDenoiserPassData>("SSGI Initialize Denoiser", out var passData))
             {
                 passData.DiffuseDenoiserCS = _diffuseDenoiserCS;
                 passData.GeneratePointDistributionKernel = _generatePointDistributionKernel;
                 passData.PointDistribution = _pointDistribution;
+                if (pointDistribution.IsValid())
+                    builder.UseBuffer(pointDistribution, AccessFlags.Write);
                 
                 builder.AllowPassCulling(false);
                 
@@ -662,7 +686,8 @@ namespace Illusion.Rendering
         
         private TextureHandle RenderSpatialDenoisePass(RenderGraph renderGraph, UniversalCameraData cameraData,
             TextureHandle inputTexture, TextureHandle depthTexture, TextureHandle normalTexture,
-            float kernelSize, bool halfResolutionFilter, bool jitterFilter, float resolutionMultiplier)
+            float kernelSize, bool halfResolutionFilter, bool jitterFilter, float resolutionMultiplier,
+            BufferHandle pointDistribution = default)
         {
             using (var builder = renderGraph.AddComputePass<SpatialDenoisePassData>("SSGI Spatial Denoise", out var passData))
             {
@@ -679,6 +704,8 @@ namespace Illusion.Rendering
                 passData.Height = _rtHeight;
                 passData.ViewCount = IllusionRendererData.MaxViewCount;
                 passData.PointDistribution = _pointDistribution;
+                if (pointDistribution.IsValid())
+                    builder.UseBuffer(pointDistribution);
                 
                 // Create output texture
                 var outputDesc = new TextureDesc(_rtWidth, _rtHeight, false, false)
@@ -828,6 +855,53 @@ namespace Illusion.Rendering
             }
         }
         
+        private void RecordOffscreenCapture(RenderGraph renderGraph, UniversalCameraData cameraData, ScreenSpaceGlobalIllumination volume,
+            TextureHandle depthPyramidTexture, TextureHandle normalTexture, TextureHandle colorPyramidTexture,
+            TextureHandle historyDepthTexture, TextureHandle exposureTexture, TextureHandle prevExposureTexture,
+            PRTShaderBindings probeVolumes)
+        {
+            var blackTexture = renderGraph.ImportTexture(_rendererData.GetBlackTextureRT());
+            var hitPoint = default(TextureHandle);
+            var signalDesc = new TextureDesc(_rtWidth, _rtHeight)
+            {
+                colorFormat = GraphicsFormat.B10G11R11_UFloatPack32,
+                enableRandomWrite = true,
+                name = "SSGI Output"
+            };
+            var signalA = renderGraph.CreateTexture(signalDesc);
+            var signalB = renderGraph.CreateTexture(signalDesc);
+            var giTexture = blackTexture;
+            for (int i = 0; i < OffscreenCaptureSampleCount; ++i)
+            {
+                var variables = _giVariables;
+                variables.IndirectDiffuseFrameIndex = i;
+                hitPoint = RenderTracePass(renderGraph, depthPyramidTexture, normalTexture, false, hitPoint, variables);
+                var output = (i & 1) == 0 ? signalA : signalB;
+                giTexture = RenderReprojectPass(renderGraph, hitPoint, depthPyramidTexture, normalTexture, blackTexture,
+                    colorPyramidTexture, historyDepthTexture, exposureTexture, prevExposureTexture,
+                    isNewFrame: true, useAsyncCompute: false, probeVolumes, output, giTexture, variables, i + 1);
+            }
+
+            var pointDistribution = renderGraph.ImportBuffer(_pointDistribution);
+            if (!_denoiserInitialized)
+            {
+                RenderInitializeDiffuseDenoiserPass(renderGraph, pointDistribution);
+                _denoiserInitialized = true;
+            }
+
+            float resolutionMultiplier = _halfResolution ? 0.5f : 1.0f;
+            bool halfResFilter = volume.halfResolutionDenoiser.value;
+            float radius = volume.denoiserRadius.value;
+            giTexture = RenderSpatialDenoisePass(renderGraph, cameraData, giTexture, depthPyramidTexture,
+                normalTexture, radius, halfResFilter, false, resolutionMultiplier, pointDistribution);
+            if (volume.secondDenoiserPass.value)
+                giTexture = RenderSpatialDenoisePass(renderGraph, cameraData, giTexture, depthPyramidTexture,
+                    normalTexture, radius * 0.5f, halfResFilter, false, resolutionMultiplier, pointDistribution);
+            if (_halfResolution)
+                giTexture = RenderUpsamplePass(renderGraph, giTexture, depthPyramidTexture);
+            RenderGraphUtils.SetGlobalTexture(renderGraph, Properties.IndirectDiffuseTexture, giTexture);
+        }
+
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
             if (!_rendererData.SampleScreenSpaceIndirectDiffuse)
@@ -859,47 +933,47 @@ namespace Illusion.Rendering
             
             var colorPyramidTexture = renderGraph.ImportTexture(preFrameColorRT);
 
-            // Screenshot capture warmup waits on these flags before reading the hidden camera target.
+            // Get history depth texture
+            var historyDepthRT = _rendererData.GetCurrentFrameRT((int)IllusionFrameHistoryType.Depth);
+            bool hasHistoryDepth = historyDepthRT != null && historyDepthRT.IsValid();
+            var historyDepthTexture = renderGraph.ImportTexture(hasHistoryDepth ? historyDepthRT : _rendererData.DepthPyramidRT);
+
+            // Get exposure textures
+            var exposureTexture = renderGraph.ImportTexture(_rendererData.GetExposureTexture());
+            var prevExposureTexture = renderGraph.ImportTexture(_rendererData.GetPreviousExposureTexture());
+            var probeVolumes = frameData.Get<PRTShaderResources>().Bindings;
+
+            // @IllusionRP: A capture reuses its trace target and filters the samples without temporal history.
+            if (_rendererData.IsOffscreenCapture)
+            {
+                RecordOffscreenCapture(renderGraph, cameraData, volume, depthPyramidTexture, normalTexture,
+                    colorPyramidTexture, historyDepthTexture, exposureTexture, prevExposureTexture, probeVolumes);
+                return;
+            }
+
             ref var captureSsgiState = ref _rendererData.CurrentSsgiHistoryState;
             captureSsgiState.ActiveThisFrame = true;
             captureSsgiState.DenoiseActiveThisFrame = _needDenoise;
             captureSsgiState.SecondHistoryActiveThisFrame = _needDenoise && volume.secondDenoiserPass.value;
-            
-            // Get history depth texture
-            var historyDepthRT = _rendererData.GetCurrentFrameRT((int)IllusionFrameHistoryType.Depth);
-            bool hasHistoryDepth = historyDepthRT != null && historyDepthRT.IsValid();
-            Vector4 historySizeAndScale = hasHistoryDepth
-                ? _rendererData.EvaluateRayTracingHistorySizeAndScale(historyDepthRT)
-                : Vector4.one;
-            if (!hasHistoryDepth)
-            {
-                historyDepthRT = _rendererData.DepthPyramidRT;
-            }
-            var historyDepthTexture = renderGraph.ImportTexture(historyDepthRT);
 
             var historyNormalRT = _rendererData.GetCurrentFrameRT((int)IllusionFrameHistoryType.Normal);
             bool hasHistoryNormal = historyNormalRT != null && historyNormalRT.IsValid();
-            
+
             // Get motion vector texture
             var motionVectorTexture = resource.motionVectorColor;
             motionVectorTexture = motionVectorTexture.IsValid() && isNewFrame ? motionVectorTexture : renderGraph.ImportTexture(_rendererData.GetBlackTextureRT());
-            
-            // Get exposure textures
-            var exposureTexture = renderGraph.ImportTexture(_rendererData.GetExposureTexture());
-            var prevExposureTexture = renderGraph.ImportTexture(_rendererData.GetPreviousExposureTexture());
-            
+
             // Use async compute for trace and reproject
             bool useAsyncCompute = false; // Can be enabled if needed
-            
+
             // Execute trace pass
             var hitPointTexture = RenderTracePass(renderGraph, depthPyramidTexture, normalTexture, useAsyncCompute);
-            
+
             // Execute reproject pass
-            var giTexture = RenderReprojectPass(renderGraph, hitPointTexture, 
-                depthPyramidTexture, normalTexture, motionVectorTexture, colorPyramidTexture,
-                historyDepthTexture, exposureTexture, prevExposureTexture, isNewFrame, useAsyncCompute,
-                frameData.Get<PRTShaderResources>().Bindings);
-            
+            var giTexture = RenderReprojectPass(renderGraph, hitPointTexture, depthPyramidTexture, normalTexture,
+                motionVectorTexture, colorPyramidTexture, historyDepthTexture, exposureTexture, prevExposureTexture,
+                isNewFrame, useAsyncCompute, probeVolumes);
+
             // Execute denoising pipeline if enabled
             if (_needDenoise)
             {
@@ -911,8 +985,11 @@ namespace Illusion.Rendering
                     RenderInitializeDiffuseDenoiserPass(renderGraph);
                     _denoiserInitialized = true;
                 }
-                
+
                 float commonHistoryValidity = EvaluateCommonHistoryValidity(hasPreviousColor, hasHistoryDepth, hasHistoryNormal);
+                Vector4 historySizeAndScale = hasHistoryDepth
+                    ? _rendererData.EvaluateRayTracingHistorySizeAndScale(historyDepthRT)
+                    : Vector4.one;
                 
                 // Validate history
                 var validationTexture = RenderValidateHistoryPass(renderGraph, cameraData,
@@ -1022,6 +1099,9 @@ namespace Illusion.Rendering
             public static readonly int IndirectDiffuseHitPointTextureRW = Shader.PropertyToID("_IndirectDiffuseHitPointTextureRW");
 
             public static readonly int IndirectDiffuseHitPointTexture = Shader.PropertyToID("_IndirectDiffuseHitPointTexture");
+
+            public static readonly int OffscreenCapturePreviousSignalTexture = Shader.PropertyToID("_OffscreenCapturePreviousSignalTexture");
+            public static readonly int OffscreenCaptureSampleIndex = Shader.PropertyToID("_OffscreenCaptureSampleIndex");
 
             public static readonly int IndirectDiffuseTextureRW = Shader.PropertyToID("_IndirectDiffuseTextureRW");
 

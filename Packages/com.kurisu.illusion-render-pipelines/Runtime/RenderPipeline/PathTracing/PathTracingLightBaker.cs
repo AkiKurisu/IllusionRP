@@ -82,9 +82,10 @@ namespace Illusion.Rendering.PathTracing
         public void UpdateBegin(CommandBuffer cmd, PathTracingLightCollector lights, PathTracingEnvironment environment,
             PathTracingEmissiveTable emissive, Vector3 cameraPosition, Matrix4x4 worldToClip, int width, int height, bool temporalFeedback)
         {
-            bool resetFeedback = _lastFrame < 0 || PathTracingFrame.Index - _lastFrame > 1;
+            int frame = PathTracingFrame.HistoryIndex;
+            bool resetFeedback = _lastFrame < 0 || frame - _lastFrame > 1;
             resetFeedback |= EnsureTargets(width, height);
-            _lastFrame = PathTracingFrame.Index;
+            _lastFrame = frame;
             _ping = !_ping;
             if (resetFeedback)
             {

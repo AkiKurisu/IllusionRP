@@ -348,6 +348,17 @@ namespace UnityRhi
             Retain(output);
             Retain(motionVectors);
             Retain(depth);
+            WriteDlssNrDispatch(command);
+        }
+
+        internal void DispatchDlssNrWithBoundRenderTargets(in CommandWire.DlssNrDispatchPayload command)
+        {
+            RequireOpen();
+            WriteDlssNrDispatch(command);
+        }
+
+        private void WriteDlssNrDispatch(in CommandWire.DlssNrDispatchPayload command)
+        {
             WriteCommand(CommandOpcode.DispatchDlssNr, command);
             _commandCount++;
             InvalidateCachedState();

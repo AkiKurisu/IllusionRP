@@ -283,6 +283,8 @@ void TRACE_GLOBAL_ILLUMINATION(uint3 dispatchThreadId : SV_DispatchThreadID, uin
 TEXTURE2D_X(_IndirectDiffuseHitPointTexture);
 // Depth buffer of the previous frame (full resolution)
 TEXTURE2D_X(_HistoryDepthTexture);
+TEXTURE2D_X(_OffscreenCapturePreviousSignalTexture);
+int _OffscreenCaptureSampleIndex;
 RW_TEXTURE2D_X(float3, _IndirectDiffuseTextureRW);
 
 // The maximal difference in depth that is considered acceptable to read from the color pyramid
@@ -406,6 +408,13 @@ void REPROJECT_GLOBAL_ILLUMINATION(uint3 dispatchThreadId : SV_DispatchThreadID,
     color.z = clamp(color.z, 0.0, SSGI_CLAMP_VALUE);
     // Convert back to HSV space
     color = HsvToRgb(color);
+
+    [branch]
+    if (_OffscreenCaptureSampleIndex > 1)
+    {
+        float3 previous = LOAD_TEXTURE2D_X(_OffscreenCapturePreviousSignalTexture, currentCoord).rgb;
+        color = lerp(previous, color, rcp((float)_OffscreenCaptureSampleIndex));
+    }
 
     // Write the output to the target pixel
     _IndirectDiffuseTextureRW[COORD_TEXTURE2D_X(currentCoord)] = color;

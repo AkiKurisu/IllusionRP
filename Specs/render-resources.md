@@ -73,7 +73,7 @@ Color, exposure, SSR, SSGI, ray traced global illumination, depth/normal and scr
 
 History sizing follows the camera target; shrinking resets storage to the new size. Frame-local readiness is reset without pretending persistent contents are newly produced. First-frame and post-processing resets cannot reproject through an unrelated previous camera state. Sampling must not introduce read-write feedback within a frame.
 
-Temporal readiness reporting distinguishes missing camera state, warmup and invalid histories. Its result does not imply that exposure adaptation or every other history source has converged. Camera destruction, prolonged inactivity and renderer disposal release history.
+Temporal readiness reporting distinguishes missing camera state, warmup and invalid histories. Its result does not imply that exposure adaptation or every other history source has converged. Camera destruction, prolonged inactivity and renderer disposal release history. [Offscreen Capture](offscreen-capture.md) defines the lifetime of the capture-local color input.
 
 ### History color
 

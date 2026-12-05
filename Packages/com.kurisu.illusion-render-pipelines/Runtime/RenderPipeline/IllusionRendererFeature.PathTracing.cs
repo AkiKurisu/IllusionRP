@@ -100,7 +100,7 @@ namespace Illusion.Rendering
             if (!IsPathTracingActive(camera, config, VolumeManager.instance.stack))
                 return false;
 
-            _pathTracedCameras[camera] = PathTracingFrame.Index;
+            _pathTracedCameras[camera] = PathTracingFrame.HistoryIndex;
             if (!_suppressedCameras.TryGetValue(camera, out var state))
                 return false;
 
@@ -167,7 +167,7 @@ namespace Illusion.Rendering
 
         private void SuppressRasterForPathTracing(ScriptableRenderContext context, Camera camera)
         {
-            if (!_pathTracedCameras.TryGetValue(camera, out int lastFrame) || PathTracingFrame.Index - lastFrame > RasterSuppressionFrames)
+            if (!_pathTracedCameras.TryGetValue(camera, out int lastFrame) || PathTracingFrame.HistoryIndex - lastFrame > RasterSuppressionFrames)
                 return;
 
             _pathTracingVolumeStack ??= VolumeManager.instance.CreateStack();
@@ -209,7 +209,7 @@ namespace Illusion.Rendering
             _staleCameras.Clear();
             foreach (var pair in _pathTracedCameras)
             {
-                if (!pair.Key || PathTracingFrame.Index - pair.Value > RasterSuppressionFrames)
+                if (!pair.Key || PathTracingFrame.HistoryIndex - pair.Value > RasterSuppressionFrames)
                     _staleCameras.Add(pair.Key);
             }
             foreach (var camera in _staleCameras)
