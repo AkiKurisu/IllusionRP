@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.4.4 |
 | Status | Living |
-| Date | 2026-11-07 |
+| Date | 2026-12-05 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Area Lights](area-lights.md), [Ray Tracing Scene](ray-tracing-scene.md) |
 
 IllusionRP resources connect producers, material consumers and temporal rendering. [Rendering Pipeline](rendering-pipeline.md) owns frame order; feature specifications own the meaning of their outputs.
@@ -60,6 +60,8 @@ Host shadow state is read through a compile-time typed bridge within its owning 
 Every producer and consumer declares actual texture, attachment, buffer and renderer-list access, including resources sampled indirectly through materials or global bindings. Persistent resources are imported with the same explicit dependencies as transients.
 
 Publication, history writes and other externally visible effects must survive graph culling. Multi-step effects pass their outputs through a declared dependency chain; global state does not substitute for ordering or synchronization.
+
+When subpixel morphological antialiasing is selected, the color published by volumetric fog must support the attachment properties used to derive its stencil target. The fog's internal compute work remains independent of this output requirement.
 
 ## Disabled state
 

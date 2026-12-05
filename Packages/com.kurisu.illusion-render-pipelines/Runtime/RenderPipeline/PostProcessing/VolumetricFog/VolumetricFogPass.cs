@@ -196,7 +196,9 @@ namespace Illusion.Rendering.PostProcessing
 			_shadingRateFragmentSize = volume.shadingRate.value;
 			_raymarchInCS = _rendererData.PreferComputeShader && _shadingRateFragmentSize == ShadingRateFragmentSize.FragmentSize1x1;
 			_blurInCS = _rendererData.PreferComputeShader;
-			_upsampleInCS = _rendererData.PreferComputeShader;
+			// URP SMAA copies the source color's random-write flag to its stencil target.
+			_upsampleInCS = _rendererData.PreferComputeShader &&
+				cameraData.antialiasing != AntialiasingMode.SubpixelMorphologicalAntiAliasing;
 
 			var descriptor = cameraData.cameraTargetDescriptor;
 			_rtWidth = descriptor.width;
