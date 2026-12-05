@@ -391,6 +391,8 @@ namespace Illusion.Rendering
             bool checkerboard = !offscreenCapture && denoise && volume.checkerboard.value;
             int dispatchWidth = checkerboard ? (width + 1) / 2 : width;
             var context = GetContext(camera);
+            if (_rendererData.OffscreenCapture is { } capture)
+                capture.RayTracedGI = this;
             // The denoiser wraps the targets, so it lets them go before they are reallocated or released.
             if (context.TargetsChange(width, height, checkerboard, denoise, specular))
                 _denoiser?.Release(camera.GetInstanceID());
@@ -1198,18 +1200,27 @@ namespace Illusion.Rendering
             return context;
         }
 
+        internal void RetireOffscreenContext(int cameraId)
+        {
+            if (_contexts.TryGetValue(cameraId, out var context) && !context.RetirementFence.HasValue)
+                context.RetirementFence = Graphics.CreateGraphicsFence(GraphicsFenceType.AsyncQueueSynchronisation,
+                    SynchronisationStageFlags.AllGPUOperations);
+        }
+
         public void ReleaseUnused()
         {
             _expired.Clear();
             foreach (var pair in _contexts)
             {
-                if (PathTracingFrame.Index - pair.Value.LastUsedFrame > ContextReleaseFrames)
+                var fence = pair.Value.RetirementFence;
+                if (fence.HasValue ? fence.Value.passed : PathTracingFrame.Index - pair.Value.LastUsedFrame > ContextReleaseFrames)
                     _expired.Add(pair.Key);
             }
             foreach (int id in _expired)
             {
-                _denoiser?.Release(id);
-                _contexts[id].Dispose();
+                var context = _contexts[id];
+                _denoiser?.Release(id, gpuCompleted: context.RetirementFence.HasValue);
+                context.Dispose();
                 _contexts.Remove(id);
             }
         }

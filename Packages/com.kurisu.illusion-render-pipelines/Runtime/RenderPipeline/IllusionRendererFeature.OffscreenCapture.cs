@@ -16,6 +16,7 @@ namespace Illusion.Rendering
         private bool _finalAfterSeed;
 
         internal Camera Source { get; }
+        internal RayTracedGlobalIlluminationPass RayTracedGI { private get; set; }
         internal RTHandle PreparedColor;
         internal RTHandle LockedExposure { get; set; }
         internal bool IsSeed { get; private set; }
@@ -62,6 +63,7 @@ namespace Illusion.Rendering
         public void Dispose()
         {
             Captures.Remove(_camera);
+            RayTracedGI?.RetireOffscreenContext(_camera.GetInstanceID());
             _rendererData?.ReleaseOffscreenCaptureCamera(_camera);
             PreparedColor?.Release();
         }

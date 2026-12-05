@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.4.4 |
 | Status | Living |
-| Date | 2026-12-03 |
+| Date | 2026-12-05 |
 
 Offscreen capture produces one image from a Game camera explicitly submitted to a render target. The host controls framing, output extent and delivery. The renderer selects the work needed for that image without using realtime convergence or changing the source camera.
 
@@ -26,6 +26,6 @@ Ray traced indirect lighting preserves the selected lighting model, signals and 
 
 ## Isolation
 
-Only an explicit capture request applies the capture policy. A render target alone does not change a camera's policy. Capture overrides do not change project or Volume settings, the source camera's output or its temporal state. Capture submissions do not count as gaps in realtime ray tracing history. The renderer declares the producer and consumer of each capture resource. Capture state is released on completion or failure, and pending GPU work retains the resources it still uses.
+Only an explicit capture request applies the capture policy. A render target alone does not change a camera's policy. Capture overrides do not change project or Volume settings, the source camera's output or its temporal state. Capture submissions do not count as gaps in realtime ray tracing history. The renderer declares the producer and consumer of each capture resource. Capture state is retired on completion or failure. Its ray traced indirect lighting and denoiser allocations are released after the GPU completes their last use, without waiting for realtime history to expire or stalling the CPU.
 
 Capture rendering is selected by camera policy and pass parameters. It does not add a capture variant to material shaders or an independent build-time keyword axis.
