@@ -8,18 +8,13 @@
 #define HYBRID_LIT_PATH_TRACING_FILM
 #endif
 
-#if !defined(_PARALLAXMAP) && !defined(_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A)
+#if !defined(_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A)
 #define PATH_TRACING_STANDARD_COVERAGE PathTracingStandardCoverage(_BaseMap, _BaseMap_ST, 0, _BaseColor, _Cutoff, _ALPHATEST_ON, _SURFACE_TYPE_TRANSPARENT, _ALPHAPREMULTIPLY_ON)
 #endif
 
 float2 HybridLitPathTracingUV(PathTracingHitContext hit)
 {
-    float2 uv = TRANSFORM_TEX(hit.vertex.texCoord0.xy, _BaseMap);
-#if defined(_PARALLAXMAP)
-    half3 viewDirTS = GetViewDirectionTangentSpace(half4(hit.tangentWS), hit.vertexNormalWS, hit.viewDirWS);
-    ApplyPerPixelDisplacement(viewDirTS, uv);
-#endif
-    return uv;
+    return TRANSFORM_TEX(hit.vertex.texCoord0.xy, _BaseMap);
 }
 
 PathTracingLitSurface HybridLitPathTracingSurface(PathTracingHitContext hit)

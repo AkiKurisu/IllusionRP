@@ -600,17 +600,17 @@ Shader "Universal Render Pipeline/Hybrid Lit"
 
             // -------------------------------------
             // Material Keywords
-            #pragma shader_feature_local_raytracing _NORMALMAP
-            #pragma shader_feature_local_raytracing _PARALLAXMAP
-            #pragma shader_feature_local_raytracing _ _DETAIL_MULX2 _DETAIL_SCALED
             #pragma shader_feature_local_raytracing _SURFACE_TYPE_TRANSPARENT
             #pragma shader_feature_local_raytracing _ALPHAPREMULTIPLY_ON
             #pragma shader_feature_local_raytracing _ALPHATEST_ON
             #pragma shader_feature_local_raytracing _EMISSION
             #pragma shader_feature_local_raytracing _METALLICSPECGLOSSMAP
             #pragma shader_feature_local_raytracing _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
-            #pragma shader_feature_local_raytracing _OCCLUSIONMAP
             #pragma shader_feature_local_raytracing _SPECULAR_SETUP
+
+            // Their default textures are neutral, so sampling them always matches the keyword-off result.
+            #define _NORMALMAP
+            #define _DETAIL_SCALED
 
             #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/PathTracing/PathTracingHit.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
