@@ -1,10 +1,5 @@
-#if !UNITY_EDITOR
-#define NOT_UNITY_EDITOR
-#endif
-
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -63,11 +58,12 @@ namespace Illusion.Rendering
         
         public static void SetMaterialProperties(Renderer renderer, Lazy<MaterialPropertyBlock> propertyBlock, List<(int, float)> floats)
         {
-            SetPropertiesViaPropertyBlock(renderer, propertyBlock, floats);
-            SetPropertiesViaMaterial(renderer, floats);
+            if (Application.isPlaying)
+                SetPropertiesViaMaterial(renderer, floats);
+            else
+                SetPropertiesViaPropertyBlock(renderer, propertyBlock, floats);
         }
 
-        [Conditional("UNITY_EDITOR")]
         private static void SetPropertiesViaPropertyBlock(Renderer renderer, Lazy<MaterialPropertyBlock> propertyBlock, List<(int, float)> floats)
         {
             MaterialPropertyBlock properties = propertyBlock.Value;
@@ -81,7 +77,6 @@ namespace Illusion.Rendering
             renderer.SetPropertyBlock(properties);
         }
 
-        [Conditional("NOT_UNITY_EDITOR")]
         private static void SetPropertiesViaMaterial(Renderer renderer, List<(int, float)> floats)
         {
             List<Material> materials = ListPool<Material>.Get();
