@@ -14,6 +14,7 @@ namespace Illusion.Rendering
         private readonly Camera _camera;
         private IllusionRendererData _rendererData;
         private bool _finalAfterSeed;
+        private bool _incomplete;
 
         internal Camera Source { get; }
         internal RayTracedGlobalIlluminationPass RayTracedGI { private get; set; }
@@ -52,8 +53,13 @@ namespace Illusion.Rendering
             ? _rendererData.GetCurrentFrameRT((int)IllusionFrameHistoryType.ColorBufferMipChain)
             : PreparedColor;
 
+        /// <summary>Selected work was skipped, so no later submission completes this capture.</summary>
+        internal void MarkIncomplete() => _incomplete = true;
+
         internal void MarkSubmitted()
         {
+            if (_incomplete)
+                return;
             if (IsSeed)
                 SeedSubmitted = true;
             else

@@ -401,32 +401,40 @@ namespace Illusion.Rendering
             context.EnsureRadianceCache(radianceCache);
 
             var world = UpdateScene(camera);
+            var mode = offscreenCapture ? RayTracedGIResamplingMode.Spatial : volume.resamplingMode.value;
+            bool temporal = mode is RayTracedGIResamplingMode.Temporal or RayTracedGIResamplingMode.TemporalAndSpatial;
+            bool spatial = mode is RayTracedGIResamplingMode.Spatial or RayTracedGIResamplingMode.TemporalAndSpatial;
+            var readiness = PathTracingInlineReadiness.Ready;
             try
             {
                 PrepareInlineRayTracing(radianceCache, world, offscreenCapture);
-                _inlineInitialDispatch.Prepare();
-                if (radianceCache) _inlineCacheDispatch.Prepare();
-                if (!offscreenCapture) _inlineTemporalDispatch.Prepare();
-                _inlineSpatialDispatch.Prepare();
-                _inlineFinalShadingDispatch.Prepare();
+                readiness = _inlineInitialDispatch.Prepare();
+                if (radianceCache) readiness = PathTracingInlineDispatcher.Max(readiness, _inlineCacheDispatch.Prepare());
+                if (temporal) readiness = PathTracingInlineDispatcher.Max(readiness, _inlineTemporalDispatch.Prepare());
+                if (spatial) readiness = PathTracingInlineDispatcher.Max(readiness, _inlineSpatialDispatch.Prepare());
+                readiness = PathTracingInlineDispatcher.Max(readiness, _inlineFinalShadingDispatch.Prepare());
                 _inlineFailure = null;
             }
             catch (Exception e)
             {
                 if (_inlineFailure != e.ToString()) IllusionLog.Error("Ray Traced GI: " + (_inlineFailure = e.ToString()));
+                SkipOutput();
                 return;
             }
+            if (readiness != PathTracingInlineReadiness.Ready)
+            {
+                context.InlineGeneration++;
+                SkipOutput();
+            }
+            if (readiness == PathTracingInlineReadiness.Building) return;
 
             var worldToView = cameraData.GetViewMatrix();
             var projection = cameraData.GetProjectionMatrix();
             var viewToClip = GL.GetGPUProjectionMatrix(camera.nonJitteredProjectionMatrix, true);
             var cameraConstants = PathTracingFrameConstants.BuildCamera(camera, textureWidth, textureHeight, default, height);
 
-            var mode = offscreenCapture ? RayTracedGIResamplingMode.Spatial : volume.resamplingMode.value;
-            bool temporal = mode is RayTracedGIResamplingMode.Temporal or RayTracedGIResamplingMode.TemporalAndSpatial;
-            bool spatial = mode is RayTracedGIResamplingMode.Spatial or RayTracedGIResamplingMode.TemporalAndSpatial;
             context.EnsureDenoiserTargets(denoise, specular);
-            bool historyValid = context.BeginFrame(camera.transform, HashCode.Combine(mode, settings.layerMask.value, denoiserType, halfResolution, checkerboard, volume.radianceClamp.value, specular, radianceCache),
+            bool historyValid = context.BeginFrame(camera.transform, HashCode.Combine(HashCode.Combine(mode, settings.layerMask.value, denoiserType, halfResolution, checkerboard, volume.radianceClamp.value, specular, radianceCache), context.InlineGeneration),
                 _rendererData.ScaleWorldDistance(CutDistance));
             uint frameIndex = context.FrameIndex;
             var constants = BuildConstants(camera, worldToView, projection, volume, mode, context,
@@ -536,6 +544,12 @@ namespace Illusion.Rendering
                         UpdateRadianceCache(cmd, data);
                     TraceInline(cmd, data);
                 });
+            }
+            if (readiness != PathTracingInlineReadiness.Ready)
+            {
+                // The warm-up trace drew nothing, so the next frame must not reuse its history.
+                context.InlineGeneration++;
+                return;
             }
 
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
@@ -1205,6 +1219,13 @@ namespace Illusion.Rendering
             if (_contexts.TryGetValue(cameraId, out var context) && !context.RetirementFence.HasValue)
                 context.RetirementFence = Graphics.CreateGraphicsFence(GraphicsFenceType.AsyncQueueSynchronisation,
                     SynchronisationStageFlags.AllGPUOperations);
+        }
+
+        // Without this frame's GI, lighting falls back to probes and a capture cannot complete.
+        private void SkipOutput()
+        {
+            _rendererData.SampleRayTracedIndirectDiffuse = false;
+            _rendererData.OffscreenCapture?.MarkIncomplete();
         }
 
         public void ReleaseUnused()

@@ -35,6 +35,9 @@ namespace Illusion.Rendering.PathTracing
 
         public int LastUsedFrame { get; set; }
 
+        /// <summary>Advances when this camera skips output while its pipelines build, so later frames drop that history.</summary>
+        public int InlineGeneration { get; set; }
+
         public PathTracingShaderTime AccumulationTime { get; private set; }
 
         private int _stateHash;

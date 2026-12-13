@@ -78,7 +78,7 @@ namespace Illusion.Rendering.PathTracing
             int stateHash = HashCode.Combine(worldToView, viewToClip, world.Scene.SceneHash, _scene.Lights.Hash,
                 HashCode.Combine(PathTracingEnvironment.ComputeHash(_scene.Lights), PathTracingEnvironment.CameraBackground(camera), Lens.ApertureRadius, Lens.FocusDistance, PathTracingDiffusionProfiles.Capture(_rendererData).ComputeHash()),
                 HashCode.Combine(settings.bounceCount.value, settings.diffuseBounceCount.value, settings.lightSampling.value,
-                    settings.referenceFireflyFilterThreshold.value, settings.environmentDiffuseMipOffset.value, settings.layerMask.value));
+                    settings.referenceFireflyFilterThreshold.value, settings.environmentDiffuseMipOffset.value, settings.layerMask.value, context.InlineGeneration));
             context.UpdateAccumulation(stateHash, world.Scene.TransformsChanged);
 
             var radiance = renderGraph.ImportTexture(context.Radiance);

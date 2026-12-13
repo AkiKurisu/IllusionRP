@@ -94,6 +94,7 @@ namespace Illusion.Rendering.PathTracing
                 _rendererData.PerObjectShadowRenderingLayer, realtime);
             _scene.SkinnedUpdates.Keep(world.Scene.Instances);
             var registry = PathTracingInlineRegistry.Instance;
+            var readiness = PathTracingInlineReadiness.Ready;
             try
             {
                 if (!SystemInfo.supportsInlineRayTracing) throw new NotSupportedException("The device does not support inline ray tracing.");
@@ -103,13 +104,12 @@ namespace Illusion.Rendering.PathTracing
                 {
                     _inlineBuild.SetProgram(registry.Build);
                     _inlineFill.SetProgram(registry.Fill);
-                    _inlineBuild.Prepare();
-                    _inlineFill.Prepare();
+                    readiness = PathTracingInlineDispatcher.Max(_inlineBuild.Prepare(), _inlineFill.Prepare());
                 }
                 else
                 {
                     _inlineReference.SetProgram(registry.Reference);
-                    _inlineReference.Prepare();
+                    readiness = _inlineReference.Prepare();
                 }
                 world.UpdateInline();
                 if (!world.Inline.IsReady) throw new InvalidOperationException("Inline scene records are unavailable.");
@@ -118,15 +118,24 @@ namespace Illusion.Rendering.PathTracing
             catch (Exception e)
             {
                 if (_inlineFailure != e.ToString()) IllusionLog.Error("Path Tracing: " + (_inlineFailure = e.ToString()));
-                using var builder = renderGraph.AddRasterRenderPass<OutputPassData>("Path Tracing Inline Failed", out _);
-                builder.SetRenderAttachment(resourceData.activeColorTexture, 0, AccessFlags.Write);
-                builder.SetRenderFunc(static (OutputPassData data, RasterGraphContext ctx) =>
-                    ctx.cmd.ClearRenderTarget(RTClearFlags.Color, Color.black, 1, 0));
+                RecordClear(renderGraph, resourceData.activeColorTexture, "Path Tracing Inline Failed");
+                return;
+            }
+            if (readiness != PathTracingInlineReadiness.Ready) context.InlineGeneration++;
+            if (readiness == PathTracingInlineReadiness.Building)
+            {
+                RecordClear(renderGraph, resourceData.activeColorTexture, "Path Tracing Inline Building");
                 return;
             }
             TextureHandle image = realtime
                 ? RecordRealtime(renderGraph, cameraData, settings, context, world)
                 : RecordReference(renderGraph, cameraData, settings, context, world);
+            if (readiness != PathTracingInlineReadiness.Ready)
+            {
+                context.InlineGeneration++;
+                RecordClear(renderGraph, resourceData.activeColorTexture, "Path Tracing Inline Building");
+                return;
+            }
             var depth = renderGraph.ImportTexture(context.Depth);
             RecordOutput(renderGraph, image, depth, resourceData.activeColorTexture, resourceData.activeDepthTexture);
             if (resourceData.cameraDepthTexture.IsValid())
@@ -208,6 +217,14 @@ namespace Illusion.Rendering.PathTracing
         }
 
         private string _inlineFailure;
+
+        private static void RecordClear(RenderGraph renderGraph, TextureHandle color, string name)
+        {
+            using var builder = renderGraph.AddRasterRenderPass<OutputPassData>(name, out _);
+            builder.SetRenderAttachment(color, 0, AccessFlags.Write);
+            builder.SetRenderFunc(static (OutputPassData data, RasterGraphContext ctx) =>
+                ctx.cmd.ClearRenderTarget(RTClearFlags.Color, Color.black, 1, 0));
+        }
         private readonly PathTracingInlineDispatcher _inlineReference = new();
         private readonly PathTracingInlineDispatcher _inlineBuild = new();
         private readonly PathTracingInlineDispatcher _inlineFill = new();
