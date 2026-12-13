@@ -121,7 +121,7 @@ namespace Illusion.Rendering.PathTracing
                 RecordClear(renderGraph, resourceData.activeColorTexture, "Path Tracing Inline Failed");
                 return;
             }
-            if (readiness != PathTracingInlineReadiness.Ready) _inlineGeneration++;
+            if (readiness != PathTracingInlineReadiness.Ready) context.InlineGeneration++;
             if (readiness == PathTracingInlineReadiness.Building)
             {
                 RecordClear(renderGraph, resourceData.activeColorTexture, "Path Tracing Inline Building");
@@ -132,7 +132,7 @@ namespace Illusion.Rendering.PathTracing
                 : RecordReference(renderGraph, cameraData, settings, context, world);
             if (readiness != PathTracingInlineReadiness.Ready)
             {
-                _inlineGeneration++;
+                context.InlineGeneration++;
                 RecordClear(renderGraph, resourceData.activeColorTexture, "Path Tracing Inline Building");
                 return;
             }
@@ -217,8 +217,6 @@ namespace Illusion.Rendering.PathTracing
         }
 
         private string _inlineFailure;
-
-        private int _inlineGeneration;
 
         private static void RecordClear(RenderGraph renderGraph, TextureHandle color, string name)
         {

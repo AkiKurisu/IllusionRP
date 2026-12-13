@@ -46,6 +46,9 @@ namespace Illusion.Rendering
 
         private Quaternion _rotation;
 
+        /// <summary>Advances when this camera skips output while its pipelines build, so later frames drop that history.</summary>
+        public int InlineGeneration { get; set; }
+
         public int Width { get; private set; }
 
         public int Height { get; private set; }

@@ -79,8 +79,6 @@ namespace Illusion.Rendering
 
         private string _inlineFailure;
 
-        private int _inlineGeneration;
-
         private readonly GraphicsBuffer _constants;
 
         private readonly GraphicsBuffer _sampleConstants;
@@ -425,7 +423,7 @@ namespace Illusion.Rendering
             }
             if (readiness != PathTracingInlineReadiness.Ready)
             {
-                _inlineGeneration++;
+                context.InlineGeneration++;
                 SkipOutput();
             }
             if (readiness == PathTracingInlineReadiness.Building) return;
@@ -436,7 +434,7 @@ namespace Illusion.Rendering
             var cameraConstants = PathTracingFrameConstants.BuildCamera(camera, textureWidth, textureHeight, default, height);
 
             context.EnsureDenoiserTargets(denoise, specular);
-            bool historyValid = context.BeginFrame(camera.transform, HashCode.Combine(HashCode.Combine(mode, settings.layerMask.value, denoiserType, halfResolution, checkerboard, volume.radianceClamp.value, specular, radianceCache), _inlineGeneration),
+            bool historyValid = context.BeginFrame(camera.transform, HashCode.Combine(HashCode.Combine(mode, settings.layerMask.value, denoiserType, halfResolution, checkerboard, volume.radianceClamp.value, specular, radianceCache), context.InlineGeneration),
                 _rendererData.ScaleWorldDistance(CutDistance));
             uint frameIndex = context.FrameIndex;
             var constants = BuildConstants(camera, worldToView, projection, volume, mode, context,
@@ -550,7 +548,7 @@ namespace Illusion.Rendering
             if (readiness != PathTracingInlineReadiness.Ready)
             {
                 // The warm-up trace drew nothing, so the next frame must not reuse its history.
-                _inlineGeneration++;
+                context.InlineGeneration++;
                 return;
             }
 
