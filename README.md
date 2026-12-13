@@ -386,6 +386,10 @@ Technical articles related to IllusionRP.
 
 [IllusionRP：Unity URP高质量渲染开发实践](https://zhuanlan.zhihu.com/p/1978425877839761874)
 
+[IllusionRP: Unity6 RenderGraph升级实践](https://zhuanlan.zhihu.com/p/1998803666082240429)
+
+[IllusionRP: Unity URP实时光线/路径追踪实践](https://zhuanlan.zhihu.com/p/2107631742660232999)
+
 # License
 
 Licensed under the Unity Companion License for Unity-dependent projects--see [Unity Companion License](http://www.unity3d.com/legal/licenses/Unity_Companion_License).
