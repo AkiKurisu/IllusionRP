@@ -79,6 +79,8 @@ namespace Illusion.Rendering
 
         private string _inlineFailure;
 
+        private int _inlineGeneration;
+
         private readonly GraphicsBuffer _constants;
 
         private readonly GraphicsBuffer _sampleConstants;
@@ -401,14 +403,15 @@ namespace Illusion.Rendering
             context.EnsureRadianceCache(radianceCache);
 
             var world = UpdateScene(camera);
+            var readiness = PathTracingInlineReadiness.Ready;
             try
             {
                 PrepareInlineRayTracing(radianceCache, world, offscreenCapture);
-                _inlineInitialDispatch.Prepare();
-                if (radianceCache) _inlineCacheDispatch.Prepare();
-                if (!offscreenCapture) _inlineTemporalDispatch.Prepare();
-                _inlineSpatialDispatch.Prepare();
-                _inlineFinalShadingDispatch.Prepare();
+                readiness = _inlineInitialDispatch.Prepare();
+                if (radianceCache) readiness = PathTracingInlineDispatcher.Max(readiness, _inlineCacheDispatch.Prepare());
+                if (!offscreenCapture) readiness = PathTracingInlineDispatcher.Max(readiness, _inlineTemporalDispatch.Prepare());
+                readiness = PathTracingInlineDispatcher.Max(readiness, _inlineSpatialDispatch.Prepare());
+                readiness = PathTracingInlineDispatcher.Max(readiness, _inlineFinalShadingDispatch.Prepare());
                 _inlineFailure = null;
             }
             catch (Exception e)
@@ -416,6 +419,8 @@ namespace Illusion.Rendering
                 if (_inlineFailure != e.ToString()) IllusionLog.Error("Ray Traced GI: " + (_inlineFailure = e.ToString()));
                 return;
             }
+            if (readiness != PathTracingInlineReadiness.Ready) _inlineGeneration++;
+            if (readiness == PathTracingInlineReadiness.Building) return;
 
             var worldToView = cameraData.GetViewMatrix();
             var projection = cameraData.GetProjectionMatrix();
@@ -426,7 +431,7 @@ namespace Illusion.Rendering
             bool temporal = mode is RayTracedGIResamplingMode.Temporal or RayTracedGIResamplingMode.TemporalAndSpatial;
             bool spatial = mode is RayTracedGIResamplingMode.Spatial or RayTracedGIResamplingMode.TemporalAndSpatial;
             context.EnsureDenoiserTargets(denoise, specular);
-            bool historyValid = context.BeginFrame(camera.transform, HashCode.Combine(mode, settings.layerMask.value, denoiserType, halfResolution, checkerboard, volume.radianceClamp.value, specular, radianceCache),
+            bool historyValid = context.BeginFrame(camera.transform, HashCode.Combine(HashCode.Combine(mode, settings.layerMask.value, denoiserType, halfResolution, checkerboard, volume.radianceClamp.value, specular, radianceCache), _inlineGeneration),
                 _rendererData.ScaleWorldDistance(CutDistance));
             uint frameIndex = context.FrameIndex;
             var constants = BuildConstants(camera, worldToView, projection, volume, mode, context,
@@ -537,6 +542,7 @@ namespace Illusion.Rendering
                     TraceInline(cmd, data);
                 });
             }
+            if (readiness != PathTracingInlineReadiness.Ready) return;
 
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             var debugView = IllusionRuntimeRenderingConfig.Get().RayTracedGlobalIlluminationDebugView;

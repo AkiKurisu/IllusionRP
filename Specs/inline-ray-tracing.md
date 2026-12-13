@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.4 |
+| Version | 1.4.6 |
 | Status | Draft |
-| Date | 2026-11-14 |
+| Date | 2026-12-13 |
 | Related Specs | [Ray Tracing Scene](ray-tracing-scene.md), [Ray Traced Global Illumination](ray-traced-global-illumination.md), [Path Tracing](path-tracing.md), [Materials and Shaders](materials-and-shaders.md), [ASE Shader Workflow](ase-shader-workflow.md), [Shader Variant Stripping](shader-variant-stripping.md), [Third-Party Source Imports](third-party-source-imports.md) |
 
 Inline ray tracing traces ray traced global illumination (RTGI) and path tracing without Unity ray tracing shaders. Unity prepares hit groups for every instance of every acceleration structure bound to its ray generation dispatches, on every dispatch, so that path's CPU cost grows with the size of the scene. Instead, each tracing stage is a ray generation program that the native backend dispatches. Rays traverse the scene with ray queries, and each accepted closest hit is shaded by its material's own module after the GPU regroups rays by the material they hit. The shader table holds one record per material evaluator, never one per instance. Each material is still evaluated from its own `PathTracing` pass source, so the result is the image that pass defines.
@@ -41,7 +41,7 @@ Inline ray tracing traces ray traced global illumination (RTGI) and path tracing
 - **Stages.** Each tracing stage is one ray generation program: RTGI Performance initial samples, RTGI Quality initial samples, the radiance cache update, RTGI temporal resampling, spatial resampling and final shading, path tracing Reference, and the two Realtime path tracing passes. A program holds the stage's own integration and the traversal, not material shading.
 - **Dispatch.** Unity binds a stage's resources, globals and output targets to a compute binding carrier as it would for any compute pass. The native backend replaces that carrier's dispatch with the stage's ray generation dispatch over the same bindings, on the same command list and in the same pass order. A stage never sees Unity's ray tracing shader bindings.
 - **Shader table.** The native backend owns one shader table per program. It holds one record per material evaluator, plus the miss record. Adding, removing or moving instances does not change it. It changes only when the set of evaluators changes.
-- **Pipelines.** A program's pipeline links the stage with the material modules. It is created when the program or the module set changes, never per frame. A pipeline whose stage, modules and bindings are unchanged is reused when its owner is recreated, such as after a script reload or a Play Mode change. Pipeline creation may take noticeable time the first time a driver sees it; it is not a per-frame cost.
+- **Pipelines.** A program's pipeline links the stage with the material modules. It is created when the program or the module set changes, never per frame. A pipeline whose stage, modules and bindings are unchanged is reused when its owner is recreated, such as after a script reload or a Play Mode change. Creating a pipeline can take seconds, so it never blocks rendering: the pipelines a frame needs are created in the background and in parallel. Until they all exist, RTGI is not applied and path tracing shows black, and the Editor lists the creation as a background task and keeps its views drawing until it finishes.
 - **Visibility stages.** RTGI resampling and final shading trace visibility rays only. Their programs link the coverage library and no material modules, so their pipelines do not change with the module set.
 
 ## Acceleration structure
@@ -132,6 +132,7 @@ Reference and Realtime path tracing trace every path segment with their programs
 ## Acceptance
 
 - With RTGI in either mode or path tracing on, no hit groups are prepared, and render-thread cost does not grow with the scene's instance count.
+- Starting the Editor or a player with RTGI or path tracing on does not stall the first frames while pipelines are created, and lighting from them appears once creation finishes.
 - Converged RTGI and path tracing match the materials' `PathTracing` contracts in these cases:
   - scenes with textured, alpha-tested, dithered, emissive and property-overridden props
   - skinned characters in motion, including skin, hair cards and cloth

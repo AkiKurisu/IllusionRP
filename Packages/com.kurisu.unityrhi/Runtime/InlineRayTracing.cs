@@ -6,6 +6,7 @@ namespace UnityRhi
 {
     public sealed class InlineRayTracing : IDisposable
     {
+        public const int PendingStatus = unchecked((int)0x8000000A);
         private const string Plugin = "GfxPluginIllusionRHI";
         private IntPtr _handle;
         private readonly IntPtr _callback;
@@ -64,7 +65,7 @@ namespace UnityRhi
         {
             if (!IsAvailable) throw new ObjectDisposedException(nameof(InlineRayTracing));
             GetDispatchCount(out int status);
-            if (status < 0) throw new InvalidOperationException($"Inline RayGen dispatch failed (0x{status:X8}).");
+            if (status < 0 && status != PendingStatus) throw new InvalidOperationException($"Inline RayGen dispatch failed (0x{status:X8}).");
             commandBuffer.IssuePluginEventAndData(_callback, _eventId, _handle);
         }
 
