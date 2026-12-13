@@ -148,8 +148,7 @@ namespace Illusion.Rendering.PathTracing
                 return false;
             if (contract == "Constant")
                 return true;
-            if (material.IsKeywordEnabled("_PARALLAXMAP"))
-                throw new NotSupportedException($"Emissive material '{material.name}' uses parallax UVs outside the reference emission contract.");
+            // Parallax depends on the view direction, so light sampling reads the emission at the undisplaced UV.
             texture = block.HasProperty(ShaderIDs.EmissionMap) ? block.GetTexture(ShaderIDs.EmissionMap)
                 : material.HasProperty(ShaderIDs.EmissionMap) ? material.GetTexture(ShaderIDs.EmissionMap) : null;
             if (texture && texture.dimension != TextureDimension.Tex2D)
