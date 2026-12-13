@@ -132,6 +132,7 @@ namespace Illusion.Rendering.PathTracing
                 : RecordReference(renderGraph, cameraData, settings, context, world);
             if (readiness != PathTracingInlineReadiness.Ready)
             {
+                _inlineGeneration++;
                 RecordClear(renderGraph, resourceData.activeColorTexture, "Path Tracing Inline Building");
                 return;
             }

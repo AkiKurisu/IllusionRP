@@ -80,14 +80,35 @@ namespace Illusion.Rendering.PathTracing
                 if (_id >= 0) Progress.Finish(_id);
                 _id = -1;
                 _total = 0;
+                EditorApplication.update -= Poll;
                 return;
             }
-            if (_id < 0) _id = Progress.Start("Building Ray Tracing Pipelines");
+            if (_id < 0)
+            {
+                _id = Progress.Start("Building Ray Tracing Pipelines");
+                EditorApplication.update += Poll;
+            }
             Progress.Report(_id, _total - Building.Count, _total, $"{Building.Count} of {_total} remaining");
 #endif
         }
 
 #if UNITY_EDITOR
+        // A dispatcher that stops rendering mid-build is no longer prepared by its pass.
+        private static void Poll()
+        {
+            foreach (var dispatcher in new List<PathTracingInlineDispatcher>(Building))
+            {
+                try
+                {
+                    dispatcher.Prepare();
+                }
+                catch (Exception)
+                {
+                    Report(dispatcher, PathTracingInlineReadiness.Unbuilt);
+                }
+            }
+        }
+
         private static void Redraw()
         {
             EditorApplication.update -= Redraw;
