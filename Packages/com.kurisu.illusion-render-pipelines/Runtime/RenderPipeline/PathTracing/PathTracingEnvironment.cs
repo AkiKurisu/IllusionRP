@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -277,17 +278,50 @@ namespace Illusion.Rendering.PathTracing
 
         private static Mesh CreateSkyMesh()
         {
-            var vertices = new Vector3[8];
-            for (int i = 0; i < 8; i++)
-                vertices[i] = new Vector3((i & 1) != 0 ? 1 : -1, (i & 2) != 0 ? 1 : -1, (i & 4) != 0 ? 1 : -1);
+            // On the bake cube with 8 verts, there was no horizon line with path tracing on
+            // procedural skyboxes compute their scattering per vertex, 
+            // so the cube needs enough vertices to resolve the horizon
+            const int num = 64;
+            var vertices = new List<Vector3>(6 * (num + 1) * (num + 1));
+            var triangles = new List<int>(6 * num * num * 6);
+            for (int axis = 0; axis < 3; axis++)
+            {
+                for (int sign = -1; sign <= 1; sign += 2)
+                {
+                    int start = vertices.Count;
+                    for (int j = 0; j <= num; j++)
+                    {
+                        for (int i = 0; i <= num; i++)
+                        {
+                            float u = 2.0f * i / num - 1.0f;
+                            float v = 2.0f * j / num - 1.0f;
+
+                            var point = new Vector3();
+                            point[axis] = sign;
+                            point[(axis + 1) % 3] = u;
+                            point[(axis + 2) % 3] = v;
+                            vertices.Add(point);
+                        }
+                    }
+                    for (int j = 0; j < num; j++)
+                    {
+                        for (int i = 0; i < num; i++)
+                        {
+                            int a = start + j * (num + 1) + i;
+                            int b = a + 1;
+                            int c = a + num + 1;
+                            int d = c + 1;
+
+                            if (sign > 0) triangles.AddRange(new[] { a, c, d, a, d, b });
+                            else triangles.AddRange(new[] { a, b, d, a, d, c });
+                        }
+                    }
+                }
+            }
             var mesh = new Mesh { name = "PathTracingSkyCube", hideFlags = HideFlags.HideAndDontSave };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, vertices);
-            mesh.SetTriangles(new[]
-            {
-                0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4,
-                2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5
-            }, 0);
+            mesh.SetTriangles(triangles, 0);
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2.0f);
             return mesh;
         }
