@@ -19,7 +19,11 @@ namespace Illusion.Rendering.PathTracing
         public void SetFloat(CommandBuffer cmd, int id, float value) => cmd.SetComputeFloatParam(_compute, id, value);
         public void SetInt(CommandBuffer cmd, int id, int value) => cmd.SetComputeIntParam(_compute, id, value);
         public void SetVector(CommandBuffer cmd, int id, Vector4 value) => cmd.SetComputeVectorParam(_compute, id, value);
-        public void SetAccelerationStructure(CommandBuffer cmd, int id, RayTracingAccelerationStructure accelerationStructure) =>
-            cmd.SetRayTracingAccelerationStructure(_compute, _kernel, id, accelerationStructure);
+        // Null on Vulkan, where the plugin binds the TLAS.
+        public void SetAccelerationStructure(CommandBuffer cmd, int id, RayTracingAccelerationStructure accelerationStructure)
+        {
+            if (accelerationStructure != null)
+                cmd.SetRayTracingAccelerationStructure(_compute, _kernel, id, accelerationStructure);
+        }
     }
 }

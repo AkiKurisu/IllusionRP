@@ -51,6 +51,10 @@ SamplerState                            s_LinearRepeat;
 
 TextureCube<float4>                     t_EnvMapCube;
 RWTexture2D<float>                      u_ImportanceMap;
+// @IllusionRP: _PathTracingEnvironmentRadiance is R16G16B16A16; without this DXC declares Rgba32f on Vulkan.
+#if defined(SHADER_API_VULKAN)
+[[vk::image_format("rgba16f")]]
+#endif
 RWTexture2D<float4>                     u_RadianceMap;
 
 Texture2D<float>                        t_ImportanceMap;

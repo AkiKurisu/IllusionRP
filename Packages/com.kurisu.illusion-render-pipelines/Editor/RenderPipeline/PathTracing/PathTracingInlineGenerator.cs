@@ -184,7 +184,10 @@ namespace Illusion.Rendering.Editor
                         IllusionLog.Error($"Inline Ray Tracing: Failed to preprocess '{consumer}' for its inline kernel.\n{FirstErrors(source.Errors)}");
                         return null;
                     }
-                    PathTracingInlineModules.Write(registry, shared, accepted.Select(u => (u.Unit.Body, u.Unit.AnyHitBody, u.Namespace)).ToArray(), PreprocessConsumer, dxc, compileArgs, cache.Version);
+                    if (PathTracingInlineVulkan.IsTarget)
+                        PathTracingInlineVulkan.Write(registry, shared, PreprocessConsumer, dxc, compileArgs);
+                    else
+                        PathTracingInlineModules.Write(registry, shared, accepted.Select(u => (u.Unit.Body, u.Unit.AnyHitBody, u.Namespace)).ToArray(), PreprocessConsumer, dxc, compileArgs, cache.Version);
                     var existing = AssetDatabase.LoadAssetAtPath<PathTracingInlineRegistry>(RegistryPath);
                     if (existing)
                     {
@@ -706,6 +709,11 @@ namespace Illusion.Rendering.Editor
             {
                 if (links.TryGetValue(link, out string existing) && existing == target && Directory.Exists(link))
                     continue;
+                if (DxcCompiler.IsLinux)
+                {
+                    Process.Start(new ProcessStartInfo("ln", $"-sfn \"{target}\" \"{link}\"") { CreateNoWindow = true, UseShellExecute = false })?.WaitForExit();
+                    continue;
+                }
                 if (Directory.Exists(link))
                     Directory.Delete(link, false);
                 var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")

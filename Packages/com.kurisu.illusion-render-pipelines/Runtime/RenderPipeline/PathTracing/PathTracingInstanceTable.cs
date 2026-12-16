@@ -160,7 +160,7 @@ namespace Illusion.Rendering.PathTracing
 
             for (int i = 0; i < _renderers.Count; i++)
             {
-                if (_renderers[i])
+                if (_renderers[i] && accelerationStructure != null)
                     accelerationStructure.UpdateInstanceID(_renderers[i], (uint)i);
             }
         }

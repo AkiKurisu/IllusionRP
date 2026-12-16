@@ -97,7 +97,7 @@ namespace Illusion.Rendering.PathTracing
             var readiness = PathTracingInlineReadiness.Ready;
             try
             {
-                if (!SystemInfo.supportsInlineRayTracing) throw new NotSupportedException("The device does not support inline ray tracing.");
+                if (!SystemInfo.supportsInlineRayTracing && !PathTracingScene.UsesVulkanPlugin) throw new NotSupportedException("The device does not support inline ray tracing.");
                 if (!PathTracingInlineResources.IsAvailable) throw new InvalidOperationException("The UnityRHI inline resource table is unavailable.");
                 if (!registry) throw new InvalidOperationException("Inline programs have not been generated.");
                 if (realtime)

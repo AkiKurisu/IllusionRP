@@ -25,9 +25,21 @@ namespace Illusion.Rendering.PathTracing
         public int SceneHash { get; private set; }
 
         public bool TransformsChanged { get; private set; }
+        private int _transformHash;
+
+        // Unity has no ray tracing on VK so the plugin has to provide its own TLAS
+#if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
+        internal static bool UsesVulkanPlugin => VulkanPathTracing.IsAvailable;
+#else
+        internal static bool UsesVulkanPlugin => false;
+#endif
+
+        public int LayerMask { get; private set; }
 
         public PathTracingScene()
         {
+            if (UsesVulkanPlugin)
+                return;
             var settings = new RayTracingAccelerationStructure.Settings(
                 RayTracingAccelerationStructure.ManagementMode.Manual,
                 RayTracingAccelerationStructure.RayTracingModeMask.Everything, -1);
@@ -39,6 +51,22 @@ namespace Illusion.Rendering.PathTracing
             if (_updatedFrame == PathTracingFrame.Index)
                 return false;
             _updatedFrame = PathTracingFrame.Index;
+            LayerMask = layerMask;
+            if (_accelerationStructure == null)
+            {
+                _instances.Update(null, layerMask);
+                if (_instances.Changed)
+                    _instances.Upload();
+                SceneHash = HashCode.Combine(_instances.Hash, _instances.Version);
+                // No RTAS to report moved instances, so compare the renderers' transforms ourselves.
+                var transforms = new HashCode();
+                foreach (var renderer in _instances.Renderers)
+                    if (renderer) transforms.Add(renderer.localToWorldMatrix);
+                int transformHash = transforms.ToHashCode();
+                TransformsChanged = transformHash != _transformHash;
+                _transformHash = transformHash;
+                return true;
+            }
 
             _accelerationStructure.ClearInstances();
 
@@ -112,7 +140,7 @@ namespace Illusion.Rendering.PathTracing
 
         public void Dispose()
         {
-            _accelerationStructure.Dispose();
+            _accelerationStructure?.Dispose();
             _instances.Dispose();
         }
     }
