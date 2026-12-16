@@ -19,7 +19,7 @@ void PathTracingClip(float4 value) { g_PathTracingClipped = g_PathTracingClipped
 #define fwidth(value) ((value) * 0)
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "UnityRaytracingMeshUtils.cginc"
+#include "UnityRayTracingMeshUtils.cginc"
 #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/PathTracing/PathTracingPayload.hlsl"
 
 #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/PathTracing/PathTracingHitContext.hlsl"
