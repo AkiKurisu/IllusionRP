@@ -77,12 +77,10 @@ namespace Illusion.Rendering.PathTracing
             {
                 _builtFrame = frame;
                 Inline.RecordOpacityMicromaps(cmd, _micromapShader);
-#if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
                 if (Scene.AccelerationStructure == null)
-                    VulkanPathTracing.BuildScene(cmd, Scene.Instances, Scene.LayerMask);
+                    PathTracingScene.ExternalBuilder?.Build(cmd, Scene.Instances, Scene.LayerMask);
                 else
-#endif
-                cmd.BuildRayTracingAccelerationStructure(Scene.AccelerationStructure);
+                    cmd.BuildRayTracingAccelerationStructure(Scene.AccelerationStructure);
             }
             if (_gatherPending)
             {

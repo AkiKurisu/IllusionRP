@@ -22,6 +22,10 @@ namespace Illusion.Rendering.Editor
 
         public static bool IsTarget => DxcCompiler.IsLinux;
 
+        // One ray query compute shader per consumer with every evaluator compiled in, for devices without ray tracing pipelines.
+        // Off by default: compiling it takes over half an hour; the modules path (PathTracingInlineModules) takes minutes.
+        public static bool Monolithic => EditorPrefs.GetBool("IllusionRP.VulkanMonolithicInline", false);
+
         public static void Write(PathTracingInlineRegistry registry, string shared, Func<string, string, string> preprocess, DxcCompiler compiler,
             List<string> arguments)
         {

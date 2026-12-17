@@ -298,7 +298,7 @@ namespace Illusion.Rendering
             if (!_reportedDenoiser)
             {
                 _reportedDenoiser = true;
-                IllusionLog.Warning("Ray Traced GI: The NRD denoiser needs the UnityRHI package and Direct3D 12; ray traced global illumination is off.");
+                IllusionLog.Warning("Ray Traced GI: The NRD denoiser needs the UnityRHI package on Direct3D 12 or the io.davud.vulkan-rt package on Vulkan; ray traced global illumination is off.");
             }
             return false;
         }

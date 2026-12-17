@@ -27,12 +27,16 @@ namespace Illusion.Rendering.PathTracing
         public bool TransformsChanged { get; private set; }
         private int _transformHash;
 
-        // Unity has no ray tracing on VK so the plugin has to provide its own TLAS
-#if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
-        internal static bool UsesVulkanPlugin => VulkanPathTracing.IsAvailable;
-#else
-        internal static bool UsesVulkanPlugin => false;
-#endif
+        // Builds the TLAS where Unity has no ray tracing: Vulkan, through Illusion.RenderPipelines.PathTracing.Vulkan.
+        internal interface IExternalBuilder
+        {
+            bool IsAvailable { get; }
+            void Build(CommandBuffer cmd, PathTracingInstanceTable instances, int layerMask);
+        }
+
+        internal static IExternalBuilder ExternalBuilder;
+
+        internal static bool UsesVulkanPlugin => ExternalBuilder?.IsAvailable ?? false;
 
         public int LayerMask { get; private set; }
 

@@ -51,6 +51,20 @@ static PathTracingInlineHitState g_PathTracingInline;
 static PathTracingInlineGeometry g_PathTracingInlineGeometry;
 static bool g_PathTracingInlineIgnored;
 
+#if defined(ILLUSION_INLINE_CALLABLES)
+// Vulkan modules: materials are callable shaders. Coverage is callable 0, the closest hit of evaluator e is callable 1 + e.
+#define PT_INLINE_COVERAGE_CALLABLE 0u
+#define PT_INLINE_MATERIAL_CALLABLE 1u
+struct PathTracingInlineCall
+{
+    PathTracingInlineHitState state;
+    IllusionPathPayload payload;
+    AttributeData attributes;
+    uint evaluator;
+    uint accepted;
+};
+#endif
+
 void PathTracingInlineIgnoreHit() { g_PathTracingInlineIgnored = true; }
 
 #define InstanceID() (g_PathTracingInline.instanceID)

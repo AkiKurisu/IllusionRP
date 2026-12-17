@@ -184,10 +184,11 @@ namespace Illusion.Rendering.Editor
                         IllusionLog.Error($"Inline Ray Tracing: Failed to preprocess '{consumer}' for its inline kernel.\n{FirstErrors(source.Errors)}");
                         return null;
                     }
-                    if (PathTracingInlineVulkan.IsTarget)
+                    if (PathTracingInlineVulkan.IsTarget && PathTracingInlineVulkan.Monolithic)
                         PathTracingInlineVulkan.Write(registry, shared, PreprocessConsumer, dxc, compileArgs);
                     else
-                        PathTracingInlineModules.Write(registry, shared, accepted.Select(u => (u.Unit.Body, u.Unit.AnyHitBody, u.Namespace)).ToArray(), PreprocessConsumer, dxc, compileArgs, cache.Version);
+                        PathTracingInlineModules.Write(registry, shared, accepted.Select(u => (u.Unit.Body, u.Unit.AnyHitBody, u.Namespace)).ToArray(), PreprocessConsumer, dxc, compileArgs, cache.Version,
+                            PathTracingInlineVulkan.IsTarget);
                     var existing = AssetDatabase.LoadAssetAtPath<PathTracingInlineRegistry>(RegistryPath);
                     if (existing)
                     {

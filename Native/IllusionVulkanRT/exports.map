@@ -1,4 +1,0 @@
-{
-  global: UnityPluginLoad; UnityPluginUnload; IVRT_*;
-  local: *;
-};

@@ -39,7 +39,36 @@ void PathTracingInlineSetHit(PathTracingInlineHit hit, RayDesc ray, out Attribut
     attributes.barycentrics = hit.barycentrics;
 }
 
-#if defined(ILLUSION_INLINE_MODULES)
+#if defined(ILLUSION_INLINE_CALLABLES)
+#undef TraceRay
+void PathTracingInlineInvokeMaterial(RaytracingAccelerationStructure accelerationStructure, uint evaluator, RayDesc ray,
+    inout IllusionPathPayload payload, AttributeData attributes, uint coherenceHint, uint coherenceHintBits)
+{
+    PathTracingInlineCall call;
+    call.state = g_PathTracingInline;
+    call.payload = payload;
+    call.attributes = attributes;
+    call.evaluator = evaluator;
+    call.accepted = 0;
+    CallShader(PT_INLINE_MATERIAL_CALLABLE + evaluator, call);
+    payload = call.payload;
+}
+
+bool PathTracingInlineCoverage(uint evaluator, PathTracingInlineHitState state, inout IllusionPathPayload payload, AttributeData attributes)
+{
+    PathTracingInlineCall call;
+    call.state = state;
+    call.payload = payload;
+    call.attributes = attributes;
+    call.evaluator = evaluator;
+    call.accepted = 0;
+    CallShader(PT_INLINE_COVERAGE_CALLABLE, call);
+    payload = call.payload;
+    return call.accepted != 0;
+}
+#define TraceRay(accelerationStructure, rayFlags, instanceMask, hitGroupOffset, hitGroupStride, missIndex, ray, payload) \
+    PathTracingInlineTraceRay(accelerationStructure, rayFlags, instanceMask, ray, payload)
+#elif defined(ILLUSION_INLINE_MODULES)
 #undef TraceRay
 void PathTracingInlineInvokeMaterial(RaytracingAccelerationStructure accelerationStructure, uint evaluator, RayDesc ray,
     inout IllusionPathPayload payload, AttributeData attributes, uint coherenceHint, uint coherenceHintBits)
