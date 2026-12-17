@@ -3,6 +3,7 @@
   "rootNamespace": "Illusion.Rendering.PathTracing.Vulkan",
   "references": [
     "GUID:bfc869a05342f004ba5c103275ee3e63",
+    "GUID:df380645f10b7bc4b97d4f5eb6303d95",
     "VulkanRT"
   ],
   "includePlatforms": [

@@ -25,6 +25,8 @@ namespace Illusion.Rendering.PathTracing.Vulkan
             PathTracingInlineBackend.Register(() => VulkanRayTracing.IsAvailable ? new Table() : null);
             PathTracingInlineDispatchBackend.Register(program => new Dispatch(program));
             PathTracingScene.ExternalBuilder = new SceneBuilder();
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan)
+                PathTracingRayReconstructionLoader.Register(() => new VulkanPathTracingRayReconstruction());
         }
 
         private sealed class Table : IPathTracingInlineResourceTable
