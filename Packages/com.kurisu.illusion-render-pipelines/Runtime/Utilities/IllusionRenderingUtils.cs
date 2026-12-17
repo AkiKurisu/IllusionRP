@@ -194,6 +194,8 @@ namespace Illusion.Rendering
             return new Vector4(mousePixelCoord.x, mousePixelCoord.y, RTHandles.rtHandleProperties.rtHandleScale.x * mousePixelCoord.x / width, RTHandles.rtHandleProperties.rtHandleScale.y * mousePixelCoord.y / height);
         }
         
+#if !UNITY_6000_4_OR_NEWER
+        // RenderingUtils.GetCameraTargetIdentifier went away with the non render graph path in URP 17.4.
         public static void FinalBlit(CommandBuffer cmd, ref RenderingData renderingData, RTHandle source)
         {
             var cameraTarget = RenderingUtils.GetCameraTargetIdentifier(ref renderingData);
@@ -211,6 +213,7 @@ namespace Illusion.Rendering
             CoreUtils.SetRenderTarget(cmd, cameraTargetHandle);
             Blitter.BlitTexture(cmd, source, scaleBias, 0.0f, false);
         }
+#endif
         
         public static bool GetPrecomputedRadianceTransferFeatureEnabled()
         {

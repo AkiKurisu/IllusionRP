@@ -185,7 +185,7 @@ namespace Illusion.Rendering.AreaLights
 
             // The camera need to be setup again after the shadows since those passes override some settings
             UniversalRenderer renderer = (UniversalRenderer)cameraData.renderer;
-            renderer.SetupRenderGraphCameraProperties(renderGraph, resource.activeColorTexture);
+            renderer.RestoreCameraProperties(renderGraph, resource.activeColorTexture);
         }
 
         // Resubmit the URP per-light culling infos plus one perspective split per rectangle light shadow request,

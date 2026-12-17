@@ -89,9 +89,9 @@ namespace Illusion.Rendering
 
         private readonly PathTracingSampleConstants[] _sampleConstantsData = new PathTracingSampleConstants[1];
 
-        private readonly Dictionary<int, RayTracedGlobalIlluminationContext> _contexts = new();
+        private readonly Dictionary<EntityId, RayTracedGlobalIlluminationContext> _contexts = new();
 
-        private readonly List<int> _expired = new();
+        private readonly List<EntityId> _expired = new();
 
         private readonly ProfilingSampler _traceSampler = new("Ray Traced GI Trace");
 
@@ -395,7 +395,7 @@ namespace Illusion.Rendering
                 capture.RayTracedGI = this;
             // The denoiser wraps the targets, so it lets them go before they are reallocated or released.
             if (context.TargetsChange(width, height, checkerboard, denoise, specular))
-                _denoiser?.Release(camera.GetInstanceID());
+                _denoiser?.Release(camera.GetEntityId());
             context.EnsureTargets(width, height, checkerboard);
             bool radianceCache = volume.mode.value == RayTracedGIMode.Quality && IsQualityModeAvailable();
             context.EnsureRadianceCache(radianceCache);
@@ -1204,7 +1204,7 @@ namespace Illusion.Rendering
 
         private RayTracedGlobalIlluminationContext GetContext(Camera camera)
         {
-            int id = camera.GetInstanceID();
+            EntityId id = camera.GetEntityId();
             if (!_contexts.TryGetValue(id, out var context))
             {
                 context = new RayTracedGlobalIlluminationContext();
@@ -1214,7 +1214,7 @@ namespace Illusion.Rendering
             return context;
         }
 
-        internal void RetireOffscreenContext(int cameraId)
+        internal void RetireOffscreenContext(EntityId cameraId)
         {
             // Without async compute (Vulkan) fences can't be polled; the context then expires after ContextReleaseFrames.
             if (SystemInfo.supportsAsyncCompute && _contexts.TryGetValue(cameraId, out var context) && !context.RetirementFence.HasValue)
@@ -1238,7 +1238,7 @@ namespace Illusion.Rendering
                 if (fence.HasValue ? fence.Value.passed : PathTracingFrame.Index - pair.Value.LastUsedFrame > ContextReleaseFrames)
                     _expired.Add(pair.Key);
             }
-            foreach (int id in _expired)
+            foreach (EntityId id in _expired)
             {
                 var context = _contexts[id];
                 _denoiser?.Release(id, gpuCompleted: context.RetirementFence.HasValue);

@@ -55,7 +55,7 @@ namespace Illusion.Rendering.PRTGI
             if (!gameObject.scene.IsValid())
                 return;
             var grid = Layout;
-            int state = HashCode.Combine(asset ? asset.GetInstanceID() : 0, asset ? asset.Sectors : null,
+            int state = HashCode.Combine(asset ? asset.GetEntityId() : EntityId.None, asset ? asset.Sectors : null,
                 grid.origin, grid.count, grid.spacing, transform.rotation, transform.lossyScale);
 #if UNITY_EDITOR
             state = HashCode.Combine(state, GetBakeSettingsSignature());

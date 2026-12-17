@@ -15,9 +15,9 @@ namespace Illusion.Rendering.PathTracing
         }
 
         private const string ProxyName = "PathTracingRectangleLight";
-        private static readonly Dictionary<int, Entry> Entries = new();
-        private static readonly HashSet<int> Active = new();
-        private static readonly List<int> Stale = new();
+        private static readonly Dictionary<EntityId, Entry> Entries = new();
+        private static readonly HashSet<EntityId> Active = new();
+        private static readonly List<EntityId> Stale = new();
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
         private static readonly int LightTarget = Shader.PropertyToID("_PathTracingLightTarget");
         private static Mesh _mesh;
@@ -56,7 +56,7 @@ namespace Illusion.Rendering.PathTracing
             foreach (var light in collector.RectangleLights)
             {
                 if (light.areaSize.x <= 0 || light.areaSize.y <= 0) continue;
-                int id = light.GetInstanceID(); Active.Add(id);
+                EntityId id = light.GetEntityId(); Active.Add(id);
                 if (!Entries.TryGetValue(id, out var entry) || !entry.Object || !entry.Renderer || !entry.Material)
                 {
                     if (entry != null) { Destroy(entry); Entries.Remove(id); }
@@ -86,8 +86,8 @@ namespace Illusion.Rendering.PathTracing
                 if (entry.Material.GetVector(EmissionColor) != emission) entry.Material.SetVector(EmissionColor, emission);
             }
             Stale.Clear();
-            foreach (int id in Entries.Keys) if (!Active.Contains(id)) Stale.Add(id);
-            foreach (int id in Stale) { Destroy(Entries[id]); Entries.Remove(id); }
+            foreach (EntityId id in Entries.Keys) if (!Active.Contains(id)) Stale.Add(id);
+            foreach (EntityId id in Stale) { Destroy(Entries[id]); Entries.Remove(id); }
         }
 
         private static void Destroy(Entry entry)

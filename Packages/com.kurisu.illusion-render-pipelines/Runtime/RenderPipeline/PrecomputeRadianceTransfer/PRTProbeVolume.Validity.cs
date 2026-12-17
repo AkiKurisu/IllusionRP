@@ -49,7 +49,7 @@ namespace Illusion.Rendering.PRTGI
                 if (!volume || !volume.isActiveAndEnabled ||
                     volume.mode is not (PRTProbeAdjustmentMode.IntensityScale or PRTProbeAdjustmentMode.InvalidateProbes))
                     continue;
-                hash.Add(volume.GetInstanceID());
+                hash.Add(volume.GetEntityId());
                 hash.Add(volume.transform.localToWorldMatrix);
                 hash.Add(volume.mode);
                 hash.Add(volume.shape);

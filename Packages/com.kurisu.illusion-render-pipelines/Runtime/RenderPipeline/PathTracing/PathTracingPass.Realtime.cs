@@ -136,7 +136,7 @@ namespace Illusion.Rendering.PathTracing
             }
             else
             {
-                _rayReconstruction?.Release(camera.GetInstanceID());
+                _rayReconstruction?.Release(camera.GetEntityId());
             }
             context.EndRealtimeFrame(worldToView, viewToClip);
             return image;

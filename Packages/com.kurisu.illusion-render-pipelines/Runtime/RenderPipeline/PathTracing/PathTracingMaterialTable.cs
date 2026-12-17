@@ -40,7 +40,7 @@ namespace Illusion.Rendering.PathTracing
         private readonly List<PathTracingMaterialData> _data = new();
         private readonly List<PathTracingMaterialRange> _ranges = new();
         private readonly List<PathTracingSubMeshMaterial> _subMeshes = new();
-        private readonly Dictionary<(int Material, int Renderer, int Slot), uint> _indices = new();
+        private readonly Dictionary<(EntityId Material, EntityId Renderer, int Slot), uint> _indices = new();
         private GraphicsBuffer _buffer;
         private GraphicsBuffer _rangeBuffer;
         private GraphicsBuffer _subMeshBuffer;

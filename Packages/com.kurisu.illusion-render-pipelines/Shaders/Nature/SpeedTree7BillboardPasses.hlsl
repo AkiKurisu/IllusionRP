@@ -178,7 +178,7 @@ half4 SpeedTree7FragDepthNormalBillboard(SpeedTreeVertexDepthNormalOutput input)
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     half2 uv = input.uvHueVariation.xy;
-    half4 diffuse = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_MainTex, sampler_MainTex));
+    half4 diffuse = half4(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv));
     diffuse.a *= _Color.a;
 
     #ifdef SPEEDTREE_ALPHATEST
@@ -190,7 +190,7 @@ half4 SpeedTree7FragDepthNormalBillboard(SpeedTreeVertexDepthNormalOutput input)
     #endif
 
     #if defined(EFFECT_BUMP)
-        half3 normalTS = SampleNormal(uv, TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap));
+        half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uv), half(1.0));
         half3 normalWS = TransformTangentToWorld(normalTS, half3x3(input.tangentWS.xyz, input.bitangentWS.xyz, input.normalWS.xyz)).xyz;
     #else
         half3 normalWS = input.normalWS.xyz;

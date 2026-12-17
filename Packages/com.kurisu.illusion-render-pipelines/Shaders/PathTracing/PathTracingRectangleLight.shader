@@ -11,7 +11,7 @@ Shader "Hidden/Illusion/PathTracingRectangleLight"
             Tags { "LightMode" = "PathTracing" }
             HLSLPROGRAM
             #pragma raytracing PathTracing
-            #define _SPECULAR_SETUP
+            #define _SPECULAR_SETUP 1
             #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/PathTracing/PathTracingHit.hlsl"
             #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/PathTracing/PathTracingLitSurface.hlsl"
             CBUFFER_START(UnityPerMaterial)

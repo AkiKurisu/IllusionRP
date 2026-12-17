@@ -31,7 +31,7 @@ namespace Illusion.Rendering.RayTracedGlobalIllumination.Vulkan
             internal NrdFrameData Frame;
         }
 
-        private readonly Dictionary<int, CameraContext> _contexts = new();
+        private readonly Dictionary<EntityId, CameraContext> _contexts = new();
 
         private readonly ProfilingSampler _sampler = new("Ray Traced GI Denoise");
 
@@ -39,7 +39,7 @@ namespace Illusion.Rendering.RayTracedGlobalIllumination.Vulkan
 
         public void Record(RenderGraph renderGraph, Camera camera, in RayTracedGIDenoiserInputs inputs, bool resetHistory)
         {
-            int id = camera.GetInstanceID();
+            EntityId id = camera.GetEntityId();
             if (!_contexts.TryGetValue(id, out var context))
                 _contexts.Add(id, context = new CameraContext());
 
@@ -63,7 +63,7 @@ namespace Illusion.Rendering.RayTracedGlobalIllumination.Vulkan
         }
 
         // The plugin keeps a released instance alive until the GPU is done with it, so there is nothing to wait for.
-        public void Release(int cameraId, bool gpuCompleted = false)
+        public void Release(EntityId cameraId, bool gpuCompleted = false)
         {
             if (_contexts.Remove(cameraId, out var context))
                 context.Dispose();

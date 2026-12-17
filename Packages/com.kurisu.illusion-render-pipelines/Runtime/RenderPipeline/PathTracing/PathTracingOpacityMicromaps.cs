@@ -77,7 +77,7 @@ namespace Illusion.Rendering.PathTracing
 
         private struct Use
         {
-            public (int Mesh, int SubMesh) Key;
+            public (EntityId Mesh, int SubMesh) Key;
             public PathTracingInlineScene Owner;
             public MeshRenderer Renderer;
             public Mesh Mesh;
@@ -88,11 +88,11 @@ namespace Illusion.Rendering.PathTracing
             public int TextureContent;
         }
 
-        private readonly Dictionary<(int Mesh, int SubMesh), Micromap> _micromaps = new();
-        private readonly Dictionary<(int Mesh, int SubMesh), int> _signatures = new();
+        private readonly Dictionary<(EntityId Mesh, int SubMesh), Micromap> _micromaps = new();
+        private readonly Dictionary<(EntityId Mesh, int SubMesh), int> _signatures = new();
         private readonly List<Use> _uses = new();
         private readonly List<Micromap> _pending = new();
-        private readonly List<(int Mesh, int SubMesh)> _released = new();
+        private readonly List<(EntityId Mesh, int SubMesh)> _released = new();
         private readonly List<GraphicsBuffer> _bakeInputs = new();
 
         // A custom bake's micromaps are built in a later frame: on Vulkan the swapped dispatch can execute after plugin events recorded behind
@@ -136,7 +136,7 @@ namespace Illusion.Rendering.PathTracing
         {
             if (!Application.isPlaying || Backend == null)
                 return;
-            var key = (mesh.GetInstanceID(), subMesh);
+            var key = (mesh.GetEntityId(), subMesh);
             int signature = Ineligible;
             int words = (int)record / 4;
             int textureSlot = coverage.Length == 4 ? (int)(materialData[words + (int)coverage[1]] & TextureSlotMask) : -1;

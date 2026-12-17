@@ -17,6 +17,8 @@ namespace Illusion.Rendering
         
         private const string PassName = "Stencil VRS Generation";
 
+        private string _tileSizeKeyword;
+
         public StencilVRSGenerationPass(RenderPassEvent passEvent)
         {
             profilingSampler = new ProfilingSampler(PassName);
@@ -89,6 +91,12 @@ namespace Illusion.Rendering
 
                 _sri = UniversalRenderer.CreateRenderGraphTexture(renderGraph, sriDesc, "_SRI", false);
             }
+
+            // Core enables the tile size keyword once, but reimporting any shader resets the compute shader's keywords (seen on 6000.7).
+            ComputeShader conversion = vrsPipelineResources.textureComputeShader;
+            _tileSizeKeyword ??= "VRS_TILE_SIZE_" + ShadingRateInfo.imageTileSize.x;
+            if (Vrs.IsInitialized() && conversion && !conversion.IsKeywordEnabled(_tileSizeKeyword))
+                conversion.EnableKeyword(_tileSizeKeyword);
 
             Vrs.ColorMaskTextureToShadingRateImage(renderGraph, _sri, _sirColorMask, TextureDimension.Tex2D, true);
             vrsData.ShadingRateImage = _sri;

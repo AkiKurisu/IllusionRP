@@ -15,7 +15,7 @@ namespace Illusion.Rendering.PathTracing.Vulkan
             internal RayReconstructionFrame Frame;
         }
 
-        private readonly Dictionary<int, CameraContext> _contexts = new();
+        private readonly Dictionary<EntityId, CameraContext> _contexts = new();
 
         private readonly ProfilingSampler _sampler = new("Path Tracing Ray Reconstruction");
 
@@ -25,7 +25,7 @@ namespace Illusion.Rendering.PathTracing.Vulkan
 
         public void Record(RenderGraph renderGraph, Camera camera, in PathTracingRayReconstructionInputs inputs, bool resetHistory)
         {
-            int id = camera.GetInstanceID();
+            EntityId id = camera.GetEntityId();
             if (!_contexts.TryGetValue(id, out var context))
                 _contexts.Add(id, context = new CameraContext());
             if (context.RayReconstruction.Failed && !_reportedFailure)
@@ -52,7 +52,7 @@ namespace Illusion.Rendering.PathTracing.Vulkan
         }
 
         // The plugin keeps a released feature alive until the GPU is done with it.
-        public void Release(int cameraId)
+        public void Release(EntityId cameraId)
         {
             if (_contexts.Remove(cameraId, out var context))
                 context.Dispose();

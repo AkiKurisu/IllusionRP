@@ -14,11 +14,11 @@ namespace Illusion.Rendering.PathTracing
         public const int MaxDirectionalLights = 16;
         private readonly List<Light> _sceneLights = new();
         private readonly List<Light> _rectangles = new();
-        private readonly Dictionary<int, int> _targetIndices = new();
-        private readonly Comparison<Light> _byInstanceId = (a, b) => a.GetInstanceID().CompareTo(b.GetInstanceID());
+        private readonly Dictionary<EntityId, int> _targetIndices = new();
+        private readonly Comparison<Light> _byInstanceId = (a, b) => a.GetEntityId().CompareTo(b.GetEntityId());
         public readonly List<PolymorphicLightInfo> Lights = new();
         public readonly List<PolymorphicLightInfoEx> LightsEx = new();
-        public readonly List<int> LightIds = new();
+        public readonly List<EntityId> LightIds = new();
         public readonly List<PathTracingDistantLight> DistantLights = new();
         public readonly List<PathTracingLightTarget> Targets = new();
         public IReadOnlyList<Light> RectangleLights => _rectangles;
@@ -75,9 +75,9 @@ namespace Illusion.Rendering.PathTracing
                     case LightType.Spot:
                         AddTarget(light, renderingLayers);
                         var info = ConvertPunctual(light, out var extended);
-                        extended.UniqueID = (uint)light.GetInstanceID();
+                        extended.UniqueID = (uint)light.GetEntityId().GetHashCode();
                         extended.TargetIndex = target;
-                        Lights.Add(info); LightsEx.Add(extended); LightIds.Add(light.GetInstanceID());
+                        Lights.Add(info); LightsEx.Add(extended); LightIds.Add(light.GetEntityId());
                         break;
                 }
             }
@@ -86,7 +86,7 @@ namespace Illusion.Rendering.PathTracing
             // Renderers on the per-object shadow layer also shadow the light that owns per-object shadows, as its per-object atlas does in raster.
             var perObjectSource = perObjectSelector ? perObjectSelector : Sun;
             if (perObjectLayers != 0 && PerObjectShadowLightData.IsUsableDirectional(perObjectSource)
-                && _targetIndices.TryGetValue(perObjectSource.GetInstanceID(), out int sourceTarget))
+                && _targetIndices.TryGetValue(perObjectSource.GetEntityId(), out int sourceTarget))
             {
                 var target = Targets[sourceTarget];
                 target.ShadowLayers |= perObjectLayers;
@@ -97,13 +97,13 @@ namespace Illusion.Rendering.PathTracing
             foreach (var target in Targets) hash = HashCode.Combine(hash, target);
             for (int i = 0; i < Lights.Count; i++) hash = HashCode.Combine(hash, Lights[i], LightsEx[i]);
             foreach (var rectangle in _rectangles)
-                hash = HashCode.Combine(hash, rectangle.GetInstanceID(), rectangle.transform.localToWorldMatrix, rectangle.areaSize, RectangleRadiance(rectangle));
+                hash = HashCode.Combine(hash, rectangle.GetEntityId(), rectangle.transform.localToWorldMatrix, rectangle.areaSize, RectangleRadiance(rectangle));
             Hash = hash;
         }
 
         public bool HasDirectionalLights => DistantLights.Count > 0;
 
-        public int GetTargetIndex(Light light) => _targetIndices.TryGetValue(light.GetInstanceID(), out int index) ? index : 0;
+        public int GetTargetIndex(Light light) => _targetIndices.TryGetValue(light.GetEntityId(), out int index) ? index : 0;
 
         private void AddTarget(Light light, bool renderingLayers)
         {
@@ -114,7 +114,7 @@ namespace Illusion.Rendering.PathTracing
                 target.RenderingLayers = hasData ? data.renderingLayers : unchecked((uint)light.renderingLayerMask);
                 target.ShadowLayers = hasData && data.customShadowLayers ? data.shadowRenderingLayers : target.RenderingLayers;
             }
-            _targetIndices.Add(light.GetInstanceID(), Targets.Count);
+            _targetIndices.Add(light.GetEntityId(), Targets.Count);
             Targets.Add(target);
         }
 

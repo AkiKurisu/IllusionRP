@@ -39,7 +39,7 @@ float4 SpeedTree7MotionVectorFrag(SpeedTreeMotionVectorOutput input) : SV_Target
     UNITY_SETUP_INSTANCE_ID(input);
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 #ifdef SPEEDTREE_ALPHATEST
-    AlphaDiscard(SampleAlbedoAlpha(input.uv, TEXTURE2D_ARGS(_MainTex, sampler_MainTex)).a * _Color.a, _Cutoff);
+    AlphaDiscard(half4(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv)).a * _Color.a, _Cutoff);
 #endif
 #ifdef LOD_FADE_CROSSFADE
     LODFadeCrossFade(input.positionCS);

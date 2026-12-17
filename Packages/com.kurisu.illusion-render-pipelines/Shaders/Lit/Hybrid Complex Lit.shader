@@ -612,8 +612,8 @@ Shader "Universal Render Pipeline/Hybrid Complex Lit"
             #pragma shader_feature_local_raytracing _SPECULAR_SETUP
 
             // Their default textures are neutral, so sampling them always matches the keyword-off result.
-            #define _NORMALMAP
-            #define _DETAIL_SCALED
+            #define _NORMALMAP 1
+            #define _DETAIL_SCALED 1
 
             #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/PathTracing/PathTracingHit.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"

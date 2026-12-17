@@ -43,9 +43,9 @@ namespace Illusion.Rendering.PathTracing
 
         private readonly PathTracingSharedScene _scene;
 
-        private readonly Dictionary<int, PathTracingCameraContext> _contexts = new();
+        private readonly Dictionary<EntityId, PathTracingCameraContext> _contexts = new();
 
-        private readonly List<int> _expired = new();
+        private readonly List<EntityId> _expired = new();
 
         private readonly ProfilingSampler _outputSampler = new("Path Tracing Output");
 
@@ -220,7 +220,7 @@ namespace Illusion.Rendering.PathTracing
                 _contexts.Clear();
             }
 #endif
-            int id = camera.GetInstanceID();
+            EntityId id = camera.GetEntityId();
             if (!_contexts.TryGetValue(id, out var context))
             {
                 context = new PathTracingCameraContext();
@@ -238,7 +238,7 @@ namespace Illusion.Rendering.PathTracing
                 if (PathTracingFrame.Index - pair.Value.LastUsedFrame > ContextReleaseFrames)
                     _expired.Add(pair.Key);
             }
-            foreach (int id in _expired)
+            foreach (EntityId id in _expired)
             {
                 _contexts[id].Dispose();
                 _contexts.Remove(id);

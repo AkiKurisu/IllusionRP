@@ -416,7 +416,7 @@ namespace Illusion.Rendering
             public bool HasDirectionalHistoryState;
             public Vector3 LastMainLightDirection;
             public PerObjectShadowLightMode LastPerObjectShadowMode;
-            public int LastPerObjectLightId;
+            public EntityId LastPerObjectLightId;
             public Vector3 LastPerObjectLightDirection;
             public uint LastHistoryFrameCount;
             public bool ActiveThisFrame;

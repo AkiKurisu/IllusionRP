@@ -35,7 +35,7 @@ namespace Illusion.Rendering.Shadows
             Array.Clear(_additionalBiases, 0, _additionalBiases.Length);
             Array.Clear(DeviceProjections, 0, DeviceProjections.Length);
             Array.Clear(DeviceProjectionVectors, 0, DeviceProjectionVectors.Length);
-            var main = UniversalRenderingUtility.GetMainLightShadowCasterPass(camera.renderer);
+            var main = UniversalRenderingUtility.GetMainLightShadowCasterPass(camera, shadows);
             MainSlices = !resources.mainShadowsTexture.IsValid() || main == null || main.IsEmptyShadowmap
                 ? Array.Empty<ShadowSliceData>() : main.CascadeSlices;
             int count = Math.Min(MainSlices.Length, shadows.mainLightShadowCascadesCount);
@@ -49,7 +49,7 @@ namespace Illusion.Rendering.Shadows
                         MainSlices[i].projectionMatrix, MainSlices[i].resolution, false);
             }
 
-            var pass = UniversalRenderingUtility.GetAdditionalLightsShadowCasterPass(camera.renderer);
+            var pass = UniversalRenderingUtility.GetAdditionalLightsShadowCasterPass(camera, shadows);
             if (!resources.additionalShadowsTexture.IsValid() || pass == null || pass.IsEmptyShadowmap) return;
             var mapping = pass.VisibleLightIndexToAdditionalLightIndex;
             var casting = pass.VisibleLightIndexToIsCastingShadows;

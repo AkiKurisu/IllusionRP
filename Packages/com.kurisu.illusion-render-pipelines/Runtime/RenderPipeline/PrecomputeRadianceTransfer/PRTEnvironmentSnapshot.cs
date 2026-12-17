@@ -40,7 +40,7 @@ namespace Illusion.Rendering.PRTGI
                 foreach (string name in material.GetTexturePropertyNames())
                 {
                     var texture = material.GetTexture(name);
-                    hash.Add(texture ? texture.GetInstanceID() : 0);
+                    hash.Add(texture ? texture.GetEntityId() : EntityId.None);
                     hash.Add(texture ? texture.updateCount : 0);
                 }
             }
@@ -200,7 +200,7 @@ namespace Illusion.Rendering.PRTGI
             });
             }
             if (camera.renderer is UniversalRenderer renderer)
-                renderer.SetupRenderGraphCameraProperties(graph, cameraColor);
+                renderer.RestoreCameraProperties(graph, cameraColor);
             return cube;
         }
 

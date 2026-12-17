@@ -6,7 +6,7 @@
 #endif
 
 #ifdef EFFECT_BUMP
-    #define _NORMALMAP
+    #define _NORMALMAP 1
 #endif
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"

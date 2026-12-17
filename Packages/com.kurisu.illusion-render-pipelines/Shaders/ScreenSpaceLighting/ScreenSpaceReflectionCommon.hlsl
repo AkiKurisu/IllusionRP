@@ -1,5 +1,5 @@
-﻿#ifndef SCREEN_SPACE_REFLECTION_COMMON_INCLUDED
-#define SCREEN_SPACE_REFLECTION_COMMON_INCLUDED
+﻿#ifndef ILLUSION_SCREEN_SPACE_REFLECTION_COMMON_INCLUDED
+#define ILLUSION_SCREEN_SPACE_REFLECTION_COMMON_INCLUDED
 
 #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"

@@ -32,16 +32,16 @@ namespace Illusion.Rendering.PathTracing
         private readonly List<PathTracingInlineGeometry> _geometries = new();
         private readonly List<uint> _instanceGeometries = new();
         private readonly List<uint> _materialData = new();
-        private readonly Dictionary<(int Material, int Block, int Evaluator), uint> _materialRecords = new();
-        private readonly HashSet<int> _textures = new();
-        private readonly HashSet<int> _meshes = new();
-        private readonly HashSet<int> _previousTextures = new();
-        private readonly HashSet<int> _previousMeshes = new();
+        private readonly Dictionary<(EntityId Material, EntityId BlockRenderer, int BlockSlot, int Evaluator), uint> _materialRecords = new();
+        private readonly HashSet<EntityId> _textures = new();
+        private readonly HashSet<EntityId> _meshes = new();
+        private readonly HashSet<EntityId> _previousTextures = new();
+        private readonly HashSet<EntityId> _previousMeshes = new();
         private readonly List<VertexAttributeDescriptor> _attributes = new();
         private readonly MaterialPropertyBlock _rendererBlock = new();
         private readonly MaterialPropertyBlock _slotBlock = new();
         private readonly List<DeformingRenderer> _deforming = new();
-        private readonly Dictionary<int, DeformingRenderer> _previousDeforming = new();
+        private readonly Dictionary<EntityId, DeformingRenderer> _previousDeforming = new();
         private readonly PathTracingOpacityMicromaps _micromaps = PathTracingOpacityMicromaps.Shared;
 
         private GraphicsBuffer _geometryBuffer;
@@ -169,7 +169,7 @@ namespace Illusion.Rendering.PathTracing
                 _instanceGeometries[i] = AddRenderer(records[i], registry, frame);
                 if (_geometries.Count == first)
                     continue;
-                int id = skinned.GetInstanceID();
+                EntityId id = skinned.GetEntityId();
                 if (!_previousDeforming.Remove(id, out DeformingRenderer deforming))
                     deforming = new DeformingRenderer { InstanceId = id };
                 deforming.Renderer = skinned;
@@ -185,9 +185,9 @@ namespace Illusion.Rendering.PathTracing
             foreach (DeformingRenderer deforming in _previousDeforming.Values)
                 deforming.Release(frame);
             _previousDeforming.Clear();
-            foreach (int texture in _previousTextures)
+            foreach (EntityId texture in _previousTextures)
                 PathTracingInlineResources.ReleaseTexture(texture, frame);
-            foreach (int mesh in _previousMeshes)
+            foreach (EntityId mesh in _previousMeshes)
                 PathTracingInlineResources.ReleaseMesh(mesh, frame);
         }
 
@@ -200,7 +200,7 @@ namespace Illusion.Rendering.PathTracing
                 UncoveredInstances++;
                 return NoGeometry;
             }
-            int meshId = mesh.GetInstanceID();
+            EntityId meshId = mesh.GetEntityId();
             bool readable = PathTracingInlineResources.AcquireMesh(mesh, frame, out int[] vertexSlots, out int indexSlot);
             if (!_meshes.Add(meshId))
                 PathTracingInlineResources.ReleaseMesh(meshId, frame);
@@ -238,12 +238,13 @@ namespace Illusion.Rendering.PathTracing
                 else
                 {
                     MaterialPropertyBlock block = null;
-                    int blockKey = 0;
+                    // A property block makes the record per renderer, a per-slot block per slot as well.
+                    (EntityId Renderer, int Slot) blockKey = default;
                     if (hasBlock)
                     {
                         renderer.GetPropertyBlock(_slotBlock, slot);
                         block = _slotBlock.isEmpty ? _rendererBlock : _slotBlock;
-                        blockKey = _slotBlock.isEmpty ? record.InstanceId : record.InstanceId * 31 + slot + 1;
+                        blockKey = (record.InstanceId, _slotBlock.isEmpty ? 0 : slot + 1);
                     }
                     geometry.Evaluator = (uint)evaluator;
                     geometry.MaterialData = MaterialRecord(registry.Evaluators[evaluator], evaluator, material, block, blockKey, frame);
@@ -260,7 +261,7 @@ namespace Illusion.Rendering.PathTracing
 
         private sealed class DeformingRenderer
         {
-            public int InstanceId;
+            public EntityId InstanceId;
             public SkinnedMeshRenderer Renderer;
             public Mesh Mesh;
             public int FirstGeometry;
@@ -296,14 +297,14 @@ namespace Illusion.Rendering.PathTracing
             }
         }
 
-        private static readonly HashSet<(int, string)> s_ReportedExceptions = new();
+        private static readonly HashSet<(EntityId, string)> s_ReportedExceptions = new();
 
         private static void ReportException(Material material)
         {
             if (!material.shader || !PathTracingPass.HasMaterialPass(material))
                 return;
             string keywords = string.Join(" ", material.shaderKeywords);
-            if (!s_ReportedExceptions.Add((material.shader.GetInstanceID(), keywords)))
+            if (!s_ReportedExceptions.Add((material.shader.GetEntityId(), keywords)))
                 return;
             IllusionLog.Warning($"Inline Ray Tracing: '{material.shader.name}' ({keywords}) has no inline evaluator and renders as the diagnostic surface in inline ray tracing.", material);
         }
@@ -333,9 +334,9 @@ namespace Illusion.Rendering.PathTracing
         }
 
         private uint MaterialRecord(PathTracingInlineRegistry.Evaluator evaluator, int evaluatorIndex, Material material,
-            MaterialPropertyBlock block, int blockKey, int frame)
+            MaterialPropertyBlock block, (EntityId Renderer, int Slot) blockKey, int frame)
         {
-            var key = (material.GetInstanceID(), blockKey, evaluatorIndex);
+            var key = (material.GetEntityId(), blockKey.Renderer, blockKey.Slot, evaluatorIndex);
             if (_materialRecords.TryGetValue(key, out uint offset))
                 return offset;
 
@@ -357,7 +358,7 @@ namespace Illusion.Rendering.PathTracing
                 int slot = PathTracingInlineResources.AcquireTexture(value, frame);
                 if (slot >= 0)
                 {
-                    if (!_textures.Add(value.GetInstanceID()))
+                    if (!_textures.Add(value.GetEntityId()))
                         PathTracingInlineResources.ReleaseTexture(value, frame);
                 }
                 else
@@ -514,9 +515,9 @@ namespace Illusion.Rendering.PathTracing
         {
             _micromaps.Forget(this);
             int frame = PathTracingFrame.Index;
-            foreach (int texture in _textures)
+            foreach (EntityId texture in _textures)
                 PathTracingInlineResources.ReleaseTexture(texture, frame);
-            foreach (int mesh in _meshes)
+            foreach (EntityId mesh in _meshes)
                 PathTracingInlineResources.ReleaseMesh(mesh, frame);
             foreach (DeformingRenderer deforming in _deforming)
                 deforming.Release(frame);

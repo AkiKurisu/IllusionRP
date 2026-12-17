@@ -81,6 +81,7 @@ namespace Illusion.Rendering
                     RenderingUtils.CreateRendererListWithRenderStateBlock(renderGraph, ref renderingData.cullResults, drawSettings, filterSettings, _renderStateBlock, ref oitPassData.RendererListHdl);
                 }
             }
+#if !UNITY_6000_4_OR_NEWER
             else
             {
                 if (activeDebugHandler != null)
@@ -92,6 +93,7 @@ namespace Illusion.Rendering
                     RenderingUtils.CreateRendererListWithRenderStateBlock(context, ref renderingData.cullResults, drawSettings, filterSettings, _renderStateBlock, ref oitPassData.RendererList);
                 }
             }
+#endif
         }
 
         private void Render(RenderGraph renderGraph, TextureHandle colorTarget, TextureHandle depthTarget, ContextContainer frameData)
