@@ -11,6 +11,9 @@ namespace Illusion.Rendering
         void SetBuffer(int slot, IntPtr resource, uint byteSize);
 
         void Clear(int slot);
+
+        // No new work reads the slot; Clear follows once work in flight is done.
+        void Retire(int slot);
     }
 
     internal static class PathTracingInlineBackend

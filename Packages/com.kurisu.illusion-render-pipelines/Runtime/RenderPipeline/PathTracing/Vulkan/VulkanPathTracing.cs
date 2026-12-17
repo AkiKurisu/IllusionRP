@@ -38,6 +38,7 @@ namespace Illusion.Rendering.PathTracing.Vulkan
             public void SetTexture(int slot, IntPtr resource, int dxgiFormat) => VulkanRayTracing.SetTableTexture(slot, resource);
             public void SetBuffer(int slot, IntPtr resource, uint byteSize) => VulkanRayTracing.SetTableBuffer(slot, resource);
             public void Clear(int slot) => VulkanRayTracing.ClearTableSlot(slot);
+            public void Retire(int slot) => VulkanRayTracing.RetireTableSlot(slot);
             public void Dispose() { }
         }
 

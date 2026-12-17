@@ -274,6 +274,7 @@ namespace Illusion.Rendering.PathTracing
         {
             if (slot < DefaultTextureCount)
                 return;
+            s_Table.Retire(slot);
             if (s_PendingSlots++ == 0)
                 RenderPipelineManager.endContextRendering += Reclaim;
             s_Released.Add(slot);
