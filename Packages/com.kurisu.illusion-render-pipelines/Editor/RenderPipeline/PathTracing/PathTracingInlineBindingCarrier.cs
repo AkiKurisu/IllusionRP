@@ -65,12 +65,21 @@ namespace Illusion.Rendering.Editor
                     code.Append(ShaderSource.Code(source, declaration.Node)).Append('\n');
                 foreach (var scope in scopes) code.Append("}\n");
             }
-            code.Append("[numthreads(8,4,1)]\nvoid InlineMain(uint2 pixel : SV_DispatchThreadID)\n{\nif (_ScreenParams.x >= 0) return;\nuint sum = pixel.x;\n");
+            // Samplers are probed through a 2D texture the carrier declares; without one (the bake reads textures only through the plugin's
+            // table), a probe texture is added.
+            string sampleTexture = resources.Values.Where(r => r.Type == 2 && r.Dimension == 4 && r.ReturnType == 5).Select(r => names[r.Name]).FirstOrDefault();
+            if (sampleTexture == null && resources.Values.Any(r => r.Type == 3))
+            {
+                sampleTexture = "_PathTracingInlineSamplerProbe";
+                code.Append("Texture2D<float4> ").Append(sampleTexture).Append(";\n");
+            }
+            // The probes must never run, yet the compiler must not prove that, or it strips the bindings.
+            string guard = globals.Contains("_ScreenParams") ? "_ScreenParams.x >= 0" : "pixel.x != 0xFFFFFFFFu";
+            code.Append("[numthreads(8,4,1)]\nvoid InlineMain(uint2 pixel : SV_DispatchThreadID)\n{\nif (").Append(guard).Append(") return;\nuint sum = pixel.x;\n");
             foreach (var buffer in reflection.ConstantBuffers)
                 foreach (var field in buffer.Variables)
                     code.Append("sum += (uint)(").Append(Scalar(names[field.Name], field.Type)).Append(");\n");
             int index = 0;
-            string sampleTexture = names[reflection.Resources.First(r => r.Type == 2 && r.Dimension == 4 && r.ReturnType == 5).Name];
             foreach (var resource in resources.Values)
             {
                 if (resource.Name == Extension) continue;
@@ -95,7 +104,15 @@ namespace Illusion.Rendering.Editor
                     code.Append("sum += ").Append(string.Join(" + ", Enumerable.Range(0, dimensions).Select(i => n + i))).Append(";\n");
                 }
             }
-            code.Append(Extension).Append("[0] = uint4(sum, 0, 0, 0);\n}\n");
+            if (resources.ContainsKey(Extension))
+                code.Append(Extension).Append("[0] = uint4(sum, 0, 0, 0);\n}\n");
+            else
+            {
+                // Without the extension buffer, the probe's result goes to the first byte address UAV.
+                var output = resources.Values.FirstOrDefault(r => r.Type == 8);
+                if (output.Name == null) throw new InvalidOperationException("The carrier has no buffer to write its probe result to.");
+                code.Append(names[output.Name]).Append(".Store(0, sum);\n}\n");
+            }
             return code.ToString();
 
             void RemoveMethods(StructTypeNode type)

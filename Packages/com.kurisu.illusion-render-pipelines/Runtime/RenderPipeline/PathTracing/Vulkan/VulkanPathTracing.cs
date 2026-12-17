@@ -10,7 +10,7 @@ namespace Illusion.Rendering.PathTracing.Vulkan
     internal static class VulkanPathTracing
     {
         // Must match the names PathTracingInlineVulkan leaves out of the carriers.
-        private static readonly VulkanRTProgram.BindingNames Names = new()
+        internal static readonly VulkanRTProgram.BindingNames Names = new()
         {
             Dispatch = "PathTracingInlineDispatch", Textures = "_PathTracingInlineTextures", Buffers = "_PathTracingInlineBuffers"
         };
@@ -26,7 +26,10 @@ namespace Illusion.Rendering.PathTracing.Vulkan
             PathTracingInlineDispatchBackend.Register(program => new Dispatch(program));
             PathTracingScene.ExternalBuilder = new SceneBuilder();
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan)
+            {
                 PathTracingRayReconstructionLoader.Register(() => new VulkanPathTracingRayReconstruction());
+                PathTracingOpacityMicromapBackend.Register(() => new VulkanPathTracingOpacityMicromaps());
+            }
         }
 
         private sealed class Table : IPathTracingInlineResourceTable

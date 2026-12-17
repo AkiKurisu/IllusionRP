@@ -71,6 +71,8 @@ namespace Illusion.Rendering
         public PathTracing.PathTracingInlineProgram TemporalResampling;
         public PathTracing.PathTracingInlineProgram SpatialResampling;
         public PathTracing.PathTracingInlineProgram FinalShading;
+        // Vulkan only: the opacity micromap bake, which reads coverage textures through the plugin's resource table.
+        public PathTracing.PathTracingInlineProgram OpacityMicromapBake;
 
         public string Hash;
         [HideInInspector] public string ModulesHash;

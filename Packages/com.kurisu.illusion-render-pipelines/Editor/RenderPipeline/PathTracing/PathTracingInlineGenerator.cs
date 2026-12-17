@@ -189,6 +189,8 @@ namespace Illusion.Rendering.Editor
                     else
                         PathTracingInlineModules.Write(registry, shared, accepted.Select(u => (u.Unit.Body, u.Unit.AnyHitBody, u.Namespace)).ToArray(), PreprocessConsumer, dxc, compileArgs, cache.Version,
                             PathTracingInlineVulkan.IsTarget);
+                    if (PathTracingInlineVulkan.IsTarget)
+                        PathTracingInlineVulkan.WriteOpacityMicromapBake(registry, dxc, compileArgs);
                     var existing = AssetDatabase.LoadAssetAtPath<PathTracingInlineRegistry>(RegistryPath);
                     if (existing)
                     {

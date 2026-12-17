@@ -118,6 +118,68 @@ namespace Illusion.Rendering.Editor
             }
         }
 
+        // The opacity micromap bake as a compute program with a carrier: on Vulkan, only programs the plugin swaps in see the resource table.
+        public static void WriteOpacityMicromapBake(PathTracingInlineRegistry registry, DxcCompiler compiler, List<string> arguments)
+        {
+            const string name = "InlineOpacityMicromapBake";
+            try
+            {
+                var args = new List<string>(arguments) { "-HV", "2018", "-T", "cs_6_6" };
+                var expanded = compiler.Preprocess("#include \"" + Shaders + "PathTracing/PathTracingOpacityMicromap.compute\"\n", name, args);
+                if (!expanded.Succeeded) throw new InvalidOperationException(expanded.Errors);
+                string code = string.Join("\n", expanded.Output.Split('\n').Where(l => !l.TrimStart().StartsWith("#pragma", StringComparison.Ordinal)));
+                if (!code.Contains("void BakeOpacityMicromaps(")) throw new InvalidOperationException("BakeOpacityMicromaps not found.");
+                code = code.Replace("void BakeOpacityMicromaps(", "void InlineMain(");
+
+                const string cache = "Library/IllusionRP/Vulkan";
+                Directory.CreateDirectory(cache);
+                var common = new List<string> { "-HV", "2018", "-O3", "-Zpr" };
+                var spirvArguments = new List<string>(common)
+                {
+                    "-spirv", "-fspv-target-env=vulkan1.2", "-fvk-use-dx-layout", "-fspv-use-unknown-image-format",
+                    "-fvk-t-shift", "1000", "0", "-fvk-s-shift", "2000", "0", "-fvk-u-shift", "3000", "0"
+                };
+                string dxilPath = $"{cache}/{Hash128.Compute(code + string.Join(" ", common))}.dxil";
+                string spirvPath = $"{cache}/{Hash128.Compute(code + string.Join(" ", spirvArguments))}.spv";
+                if (!File.Exists(dxilPath))
+                {
+                    var dxil = DxcCompiler.CompileExternal(code, "InlineMain", "cs_6_6", common);
+                    if (!dxil.Succeeded) throw new InvalidOperationException("DXIL: " + dxil.Errors);
+                    File.WriteAllBytes(dxilPath, dxil.Bytecode);
+                }
+                if (!File.Exists(spirvPath))
+                {
+                    var spirv = DxcCompiler.CompileExternal(code, "InlineMain", "cs_6_6", spirvArguments);
+                    if (!spirv.Succeeded) throw new InvalidOperationException("SPIR-V: " + spirv.Errors);
+                    File.WriteAllBytes(spirvPath, spirv.Bytecode);
+                }
+                byte[] bytes = File.ReadAllBytes(spirvPath);
+                var reflection = compiler.Reflect(File.ReadAllBytes(dxilPath), false);
+                string carrier = PathTracingInlineBindingCarrier.Generate(code, reflection, true, PluginBindings);
+                string carrierPath = PathTracingInlineGenerator.OutputFolder + "/" + name + ".vk.compute";
+                string spirvAsset = PathTracingInlineGenerator.OutputFolder + "/" + name + ".spv.bytes";
+                if (PathTracingInlineGenerator.WriteIfChanged(carrierPath, carrier)) AssetDatabase.ImportAsset(carrierPath);
+                if (!File.Exists(spirvAsset) || !File.ReadAllBytes(spirvAsset).SequenceEqual(bytes))
+                {
+                    File.WriteAllBytes(spirvAsset, bytes);
+                    AssetDatabase.ImportAsset(spirvAsset);
+                }
+                var program = new PathTracingInlineProgram
+                {
+                    Compute = AssetDatabase.LoadAssetAtPath<ComputeShader>(carrierPath),
+                    RayGenSer = AssetDatabase.LoadAssetAtPath<TextAsset>(spirvAsset)
+                };
+                program.Coverage = program.RayGenSer;
+                registry.OpacityMicromapBake = program;
+                EditorUtility.SetDirty(registry);
+            }
+            catch (Exception e)
+            {
+                registry.OpacityMicromapBake = null;
+                IllusionLog.Error($"Inline Ray Tracing: Vulkan program {name} failed.\n{e.Message}");
+            }
+        }
+
         private sealed class Job
         {
             public readonly string Name, Consumer, Entry;
