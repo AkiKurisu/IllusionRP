@@ -98,15 +98,16 @@ namespace Illusion.Rendering.PathTracing
             BuildLookup(records.Count);
         }
 
+        // subMesh is the material slot (the geometry index); firstSubMesh + subMesh is the sub-mesh of mesh it draws.
         public static bool TryReadSubMesh(Renderer renderer, Mesh mesh, Material material, MaterialPropertyBlock block, int subMesh,
-            out PathTracingEmissiveSubMesh emissive)
+            int firstSubMesh, out PathTracingEmissiveSubMesh emissive)
         {
             emissive = default;
             if (!TryReadEmission(material, block, out var emission, out var texture, out var st))
                 return false;
-            if (subMesh >= mesh.subMeshCount)
+            if (firstSubMesh + subMesh >= mesh.subMeshCount)
                 throw new NotSupportedException($"Emissive renderer '{renderer.name}' has more material slots than submeshes.");
-            var sub = mesh.GetSubMesh(subMesh);
+            var sub = mesh.GetSubMesh(firstSubMesh + subMesh);
             if (sub.topology != MeshTopology.Triangles || sub.indexCount % 3 != 0 || sub.indexStart % 3 != 0)
                 throw new NotSupportedException($"Emissive submesh '{renderer.name}/{subMesh}' requires triangle topology and triangle-aligned indices.");
             if (!CanReadGpuGeometry(mesh))

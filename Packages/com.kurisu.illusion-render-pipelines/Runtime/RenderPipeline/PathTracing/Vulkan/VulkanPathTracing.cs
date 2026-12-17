@@ -107,14 +107,17 @@ namespace Illusion.Rendering.PathTracing.Vulkan
                         continue;
                     Mesh mesh = filter.sharedMesh;
                     renderer.GetSharedMaterials(_materials);
+                    // A statically batched renderer draws only its range of the combined mesh, one sub-mesh per material slot.
+                    int firstSubMesh = PathTracingRendererRecord.FirstSubMeshOf(renderer);
+                    int subMeshes = renderer.isPartOfStaticBatch ? _materials.Count : mesh.subMeshCount - firstSubMesh;
                     ulong opaque = 0;
-                    for (int s = 0; s < mesh.subMeshCount && s < 64; s++)
+                    for (int s = 0; s < subMeshes && s < 64; s++)
                     {
                         Material material = s < _materials.Count ? _materials[s] : null;
                         if (!material || material.renderQueue < (int)RenderQueue.AlphaTest)
                             opaque |= 1ul << s;
                     }
-                    int meshIndex = VulkanRTScene.AddMesh(mesh, opaque);
+                    int meshIndex = VulkanRTScene.AddMesh(mesh, firstSubMesh, subMeshes, opaque);
                     if (meshIndex < 0)
                         continue;
                     uint mask = renderer.shadowCastingMode switch

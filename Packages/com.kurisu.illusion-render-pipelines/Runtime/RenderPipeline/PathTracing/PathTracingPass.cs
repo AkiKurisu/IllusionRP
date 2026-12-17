@@ -188,8 +188,30 @@ namespace Illusion.Rendering.PathTracing
             });
         }
 
+#if UNITY_EDITOR
+        // Leaving play mode doesn't reload the domain, and scene objects keep their IDs while their static batches are undone, without
+        // change events. Path tracing state read from the play scene is dropped instead of carried into the edit scene.
+        internal static int PlayModeChanges { get; private set; }
+        private int _seenPlayModeChanges;
+
+        [UnityEditor.InitializeOnLoadMethod]
+        private static void WatchPlayMode() => UnityEditor.EditorApplication.playModeStateChanged += _ => PlayModeChanges++;
+#endif
+
         private PathTracingCameraContext GetContext(Camera camera)
         {
+#if UNITY_EDITOR
+            if (_seenPlayModeChanges != PlayModeChanges)
+            {
+                _seenPlayModeChanges = PlayModeChanges;
+                foreach (var pair in _contexts)
+                {
+                    pair.Value.Dispose();
+                    _rayReconstruction?.Release(pair.Key);
+                }
+                _contexts.Clear();
+            }
+#endif
             int id = camera.GetInstanceID();
             if (!_contexts.TryGetValue(id, out var context))
             {

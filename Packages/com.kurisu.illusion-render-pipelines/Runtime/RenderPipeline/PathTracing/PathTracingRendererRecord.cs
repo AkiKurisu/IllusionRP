@@ -38,6 +38,12 @@ namespace Illusion.Rendering.PathTracing
 
         public Mesh Mesh;
 
+        // Sub-mesh of Mesh that material slot 0 draws: a statically batched renderer draws a range of the combined mesh.
+        public int FirstSubMesh;
+
+        public static int FirstSubMeshOf(Renderer renderer) =>
+            renderer is MeshRenderer { isPartOfStaticBatch: true } meshRenderer ? meshRenderer.subMeshStartIndex : 0;
+
         public EntityId MeshId;
 
         public uint ScatteringGroup;
@@ -85,6 +91,7 @@ namespace Illusion.Rendering.PathTracing
                 : renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null;
             var group = renderer.GetComponentInParent<PathTracingScatteringGroup>();
             record.Mesh = mesh;
+            record.FirstSubMesh = PathTracingRendererRecord.FirstSubMeshOf(renderer);
             record.ScatteringGroup = unchecked((uint)(group ? group.GetInstanceID() : record.InstanceId));
             record.RenderingLayers = renderer.renderingLayerMask;
             record.CulledSubMeshes.Clear();
@@ -92,7 +99,7 @@ namespace Illusion.Rendering.PathTracing
             record.EmissiveSubMeshes.Clear();
 
             bool hasBlock = renderer.HasPropertyBlock();
-            int hash = HashCode.Combine(mesh ? mesh.GetInstanceID() : 0, record.ScatteringGroup, record.RenderingLayers,
+            int hash = HashCode.Combine(mesh ? mesh.GetInstanceID() : 0, record.FirstSubMesh, record.ScatteringGroup, record.RenderingLayers,
                 renderer.shadowCastingMode, materials.Count);
             for (int slot = 0; slot < materials.Count; slot++)
             {
@@ -107,9 +114,9 @@ namespace Illusion.Rendering.PathTracing
                 var block = _slotBlock.isEmpty ? _rendererBlock : _slotBlock;
                 if (hasBlock)
                     hash = HashCode.Combine(hash, HashBlock(material, _rendererBlock), HashBlock(material, _slotBlock));
-                if (slot < mesh.subMeshCount)
+                if (record.FirstSubMesh + slot < mesh.subMeshCount)
                 {
-                    uint indexStart = (uint)mesh.GetSubMesh(slot).indexStart;
+                    uint indexStart = (uint)mesh.GetSubMesh(record.FirstSubMesh + slot).indexStart;
                     var key = (material.GetInstanceID(), block.isEmpty ? 0 : record.InstanceId, _slotBlock.isEmpty ? -1 : slot);
                     var data = PathTracingMaterialTable.ReadMaterial(material, block);
                     record.MaterialSlots.Add(new PathTracingMaterialSlot { Key = key, IndexStart = indexStart, Data = data });
@@ -121,7 +128,7 @@ namespace Illusion.Rendering.PathTracing
                         hash = HashCode.Combine(hash, faces);
                     }
                 }
-                if (PathTracingEmissiveTable.TryReadSubMesh(renderer, mesh, material, block, slot, out var emissive))
+                if (PathTracingEmissiveTable.TryReadSubMesh(renderer, mesh, material, block, slot, record.FirstSubMesh, out var emissive))
                 {
                     record.EmissiveSubMeshes.Add(emissive);
                     hash = HashCode.Combine(hash, emissive.SubMesh, emissive.IndexStart, emissive.IndexCount, emissive.BaseVertex);
