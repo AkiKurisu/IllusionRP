@@ -101,6 +101,16 @@ namespace Illusion.Rendering
             return _lookup.TryGetValue((shaderId, string.Join(" ", enabled)), out int index) ? index : NoEvaluator;
         }
 
+        // True when the shader's source has a PathTracing pass. Unity leaves ray tracing passes out of the Shader on devices
+        // without ray tracing shaders (Vulkan), so Material.FindPass can't tell there.
+        public bool HasPass(Shader shader)
+        {
+            if (!shader)
+                return false;
+            EnsureLookup();
+            return _passKeywords.ContainsKey(shader.GetEntityId());
+        }
+
         private void EnsureLookup()
         {
             if (_lookup != null)

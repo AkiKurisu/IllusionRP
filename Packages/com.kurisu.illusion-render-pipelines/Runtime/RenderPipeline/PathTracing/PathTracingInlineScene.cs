@@ -300,7 +300,7 @@ namespace Illusion.Rendering.PathTracing
 
         private static void ReportException(Material material)
         {
-            if (!material.shader || material.FindPass(PathTracingPass.MaterialPassName) < 0)
+            if (!material.shader || !PathTracingPass.HasMaterialPass(material))
                 return;
             string keywords = string.Join(" ", material.shaderKeywords);
             if (!s_ReportedExceptions.Add((material.shader.GetInstanceID(), keywords)))

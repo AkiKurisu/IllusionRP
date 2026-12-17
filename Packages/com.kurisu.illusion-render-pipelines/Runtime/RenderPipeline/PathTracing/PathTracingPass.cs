@@ -13,6 +13,14 @@ namespace Illusion.Rendering.PathTracing
     {
         internal const string MaterialPassName = "PathTracing";
 
+        internal static bool HasMaterialPass(Material material)
+        {
+            if (material.FindPass(MaterialPassName) >= 0)
+                return true;
+            PathTracingInlineRegistry registry = PathTracingInlineRegistry.Instance;
+            return registry && registry.HasPass(material.shader);
+        }
+
         private const int ContextReleaseFrames = 60;
 
         private class OutputPassData
