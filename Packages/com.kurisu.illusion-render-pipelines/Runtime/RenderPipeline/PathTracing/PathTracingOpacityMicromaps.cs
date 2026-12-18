@@ -22,6 +22,20 @@ namespace Illusion.Rendering.PathTracing
         void Issue(CommandBuffer cmd);
     }
 
+    // Optional, for a backend whose bake can't use the bake compute shader: on Vulkan it runs as a program the plugin swaps in, since
+    // only those see the resource table.
+    internal interface IPathTracingOpacityMicromapBake
+    {
+        // False keeps the micromaps pending until a later frame.
+        bool CanBake { get; }
+
+        ComputeShader Shader { get; }
+
+        int Kernel { get; }
+
+        void BeforeDispatch(CommandBuffer cmd);
+    }
+
     internal static class PathTracingOpacityMicromapBackend
     {
         private static Func<IPathTracingOpacityMicromapBackend> _factory;
@@ -80,6 +94,10 @@ namespace Illusion.Rendering.PathTracing
         private readonly List<Micromap> _pending = new();
         private readonly List<(int Mesh, int SubMesh)> _released = new();
         private readonly List<GraphicsBuffer> _bakeInputs = new();
+
+        // A custom bake's micromaps are built in a later frame: on Vulkan the swapped dispatch can execute after plugin events recorded behind
+        // it in the same frame.
+        private readonly List<(Micromap Micromap, GraphicsBuffer Data, GraphicsBuffer Descs, int Frame)> _baked = new();
         private readonly HashSet<MeshRenderer> _moved = new();
         private IPathTracingOpacityMicromapBackend _backend;
         private bool _backendResolved;
@@ -235,9 +253,34 @@ namespace Illusion.Rendering.PathTracing
             foreach (GraphicsBuffer buffer in _bakeInputs)
                 buffer.Dispose();
             _bakeInputs.Clear();
-            if (Backend == null || !bake || !_pending.Exists(m => m.Owner == scene))
+            if (Backend == null)
                 return;
-            int kernel = bake.FindKernel("BakeOpacityMicromaps");
+            bool issue = false;
+            for (int i = _baked.Count - 1; i >= 0; i--)
+            {
+                var (baked, bakedData, bakedDescs, frame) = _baked[i];
+                if (baked.Owner != scene || frame == Time.frameCount)
+                    continue;
+                _baked.RemoveAt(i);
+                _bakeInputs.Add(bakedData);
+                _bakeInputs.Add(bakedDescs);
+                if (baked.Lost || baked.Indices == null || !_micromaps.ContainsValue(baked))
+                    continue;
+                baked.Array = Backend.CreateArray(bakedData.GetNativeBufferPtr(), bakedDescs.GetNativeBufferPtr(), baked.Triangles, Level, FourState);
+                if (baked.Array != IntPtr.Zero)
+                    Backend.Attach(baked.IndexAddress, baked.IndexCount, baked.Array, baked.Indices.GetNativeBufferPtr());
+                issue = true;
+            }
+            var custom = Backend as IPathTracingOpacityMicromapBake;
+            if (!_pending.Exists(m => m.Owner == scene) || (custom != null ? !custom.CanBake : !bake))
+            {
+                if (issue)
+                    Backend.Issue(cmd);
+                return;
+            }
+            if (custom != null)
+                bake = custom.Shader;
+            int kernel = custom?.Kernel ?? bake.FindKernel("BakeOpacityMicromaps");
             scene.Bind(cmd, new PathTracingShaderTarget(bake, kernel));
             uint words = (1u << (int)(2 * Level)) / 16u;
             cmd.SetComputeIntParam(bake, ShaderIDs._OpacityMicromapLevel, (int)Level);
@@ -258,15 +301,23 @@ namespace Illusion.Rendering.PathTracing
                 cmd.SetComputeIntParam(bake, ShaderIDs._OpacityMicromapGroupsX, groupsX);
                 cmd.SetComputeIntParams(bake, ShaderIDs._OpacityMicromapCoverage, (int)micromap.Coverage[0], (int)micromap.Coverage[1],
                     (int)micromap.Coverage[2], (int)micromap.Coverage[3]);
+                custom?.BeforeDispatch(cmd);
                 cmd.DispatchCompute(bake, kernel, groupsX, (groups + groupsX - 1) / groupsX, 1);
+                if (custom != null)
+                {
+                    _baked.Add((micromap, data, descs, Time.frameCount));
+                    continue;
+                }
                 micromap.Array = Backend.CreateArray(data.GetNativeBufferPtr(), descs.GetNativeBufferPtr(), micromap.Triangles, Level, FourState);
                 if (micromap.Array != IntPtr.Zero)
                     Backend.Attach(micromap.IndexAddress, micromap.IndexCount, micromap.Array, micromap.Indices.GetNativeBufferPtr());
                 _bakeInputs.Add(data);
                 _bakeInputs.Add(descs);
+                issue = true;
             }
             _pending.RemoveAll(m => m.Owner == scene);
-            Backend.Issue(cmd);
+            if (issue)
+                Backend.Issue(cmd);
         }
 
         public void Forget(PathTracingInlineScene scene)
@@ -284,6 +335,23 @@ namespace Illusion.Rendering.PathTracing
                 }
             }
             _pending.RemoveAll(m => m.Owner == scene);
+            for (int i = _baked.Count - 1; i >= 0; i--)
+            {
+                var (baked, data, descs, _) = _baked[i];
+                if (baked.Owner != scene)
+                    continue;
+                _baked.RemoveAt(i);
+                _bakeInputs.Add(data);
+                _bakeInputs.Add(descs);
+                foreach (var pair in _micromaps)
+                {
+                    if (pair.Value != baked)
+                        continue;
+                    _micromaps.Remove(pair.Key);
+                    break;
+                }
+                Release(baked);
+            }
         }
 
         // Structures already built with the micromap keep referencing it.
@@ -333,6 +401,12 @@ namespace Illusion.Rendering.PathTracing
             foreach (GraphicsBuffer buffer in _bakeInputs)
                 buffer.Dispose();
             _bakeInputs.Clear();
+            foreach (var (_, data, descs, _) in _baked)
+            {
+                data.Dispose();
+                descs.Dispose();
+            }
+            _baked.Clear();
         }
 
         private static class ShaderIDs

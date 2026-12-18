@@ -1,7 +1,7 @@
 #pragma kernel Resolve
 #pragma kernel Clear
 #pragma kernel Debug
-#pragma only_renderers d3d11
+#pragma only_renderers d3d11 vulkan
 #pragma require Native16Bit int64BufferAtomics
 
 // Combines each frame's cache samples with the history of every entry and evicts stale entries, as SHaRC's resolve pass does.

@@ -13,6 +13,14 @@ namespace Illusion.Rendering.PathTracing
     {
         internal const string MaterialPassName = "PathTracing";
 
+        internal static bool HasMaterialPass(Material material)
+        {
+            if (material.FindPass(MaterialPassName) >= 0)
+                return true;
+            PathTracingInlineRegistry registry = PathTracingInlineRegistry.Instance;
+            return registry && registry.HasPass(material.shader);
+        }
+
         private const int ContextReleaseFrames = 60;
 
         private class OutputPassData
@@ -97,7 +105,7 @@ namespace Illusion.Rendering.PathTracing
             var readiness = PathTracingInlineReadiness.Ready;
             try
             {
-                if (!SystemInfo.supportsInlineRayTracing) throw new NotSupportedException("The device does not support inline ray tracing.");
+                if (!SystemInfo.supportsInlineRayTracing && !PathTracingScene.UsesVulkanPlugin) throw new NotSupportedException("The device does not support inline ray tracing.");
                 if (!PathTracingInlineResources.IsAvailable) throw new InvalidOperationException("The UnityRHI inline resource table is unavailable.");
                 if (!registry) throw new InvalidOperationException("Inline programs have not been generated.");
                 if (realtime)
@@ -188,8 +196,30 @@ namespace Illusion.Rendering.PathTracing
             });
         }
 
+#if UNITY_EDITOR
+        // Leaving play mode doesn't reload the domain, and scene objects keep their IDs while their static batches are undone, without
+        // change events. Path tracing state read from the play scene is dropped instead of carried into the edit scene.
+        internal static int PlayModeChanges { get; private set; }
+        private int _seenPlayModeChanges;
+
+        [UnityEditor.InitializeOnLoadMethod]
+        private static void WatchPlayMode() => UnityEditor.EditorApplication.playModeStateChanged += _ => PlayModeChanges++;
+#endif
+
         private PathTracingCameraContext GetContext(Camera camera)
         {
+#if UNITY_EDITOR
+            if (_seenPlayModeChanges != PlayModeChanges)
+            {
+                _seenPlayModeChanges = PlayModeChanges;
+                foreach (var pair in _contexts)
+                {
+                    pair.Value.Dispose();
+                    _rayReconstruction?.Release(pair.Key);
+                }
+                _contexts.Clear();
+            }
+#endif
             int id = camera.GetInstanceID();
             if (!_contexts.TryGetValue(id, out var context))
             {

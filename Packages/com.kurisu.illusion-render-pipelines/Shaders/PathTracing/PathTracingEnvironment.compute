@@ -1,5 +1,5 @@
 #pragma use_dxc
-#pragma only_renderers d3d11
+#pragma only_renderers d3d11 vulkan
 
 #pragma kernel BuildMIPDescentImportanceMapCS
 

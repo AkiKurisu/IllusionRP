@@ -31,6 +31,11 @@ namespace Illusion.Rendering.PathTracing
         void Bind(CommandBuffer commandBuffer);
     }
 
+    internal interface IPathTracingInlineSizedDispatch : IPathTracingInlineDispatch
+    {
+        void Bind(CommandBuffer commandBuffer, int width, int height);
+    }
+
     internal static class PathTracingInlineDispatchBackend
     {
         internal static Func<PathTracingInlineProgram, IPathTracingInlineDispatch> Factory { get; private set; }
@@ -156,7 +161,8 @@ namespace Illusion.Rendering.PathTracing
             var backend = Backend();
             _extension ??= new GraphicsBuffer(GraphicsBuffer.Target.Structured, 64, 256);
             cmd.SetComputeBufferParam(_program.Compute, 0, ExtensionId, _extension);
-            backend.Bind(cmd);
+            if (backend is IPathTracingInlineSizedDispatch sized) sized.Bind(cmd, width, height);
+            else backend.Bind(cmd);
             cmd.DispatchCompute(_program.Compute, 0, (width + 7) / 8, (height + 3) / 4, 1);
         }
 

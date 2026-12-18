@@ -1,0 +1,29 @@
+{
+  "name": "Illusion.RenderPipelines.PathTracing.Vulkan",
+  "rootNamespace": "Illusion.Rendering.PathTracing.Vulkan",
+  "references": [
+    "GUID:bfc869a05342f004ba5c103275ee3e63",
+    "GUID:df380645f10b7bc4b97d4f5eb6303d95",
+    "VulkanRT"
+  ],
+  "includePlatforms": [
+    "Editor",
+    "LinuxStandalone64"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "ILLUSION_VULKAN_RT"
+  ],
+  "versionDefines": [
+    {
+      "name": "io.davud.vulkan-rt",
+      "expression": "[0.1.0,1.0.0)",
+      "define": "ILLUSION_VULKAN_RT"
+    }
+  ],
+  "noEngineReferences": false
+}

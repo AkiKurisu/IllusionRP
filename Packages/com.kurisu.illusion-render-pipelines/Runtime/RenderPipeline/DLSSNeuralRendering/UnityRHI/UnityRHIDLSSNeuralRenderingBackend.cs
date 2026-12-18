@@ -47,12 +47,15 @@ namespace Illusion.Rendering.UnityRHI
             RhiDomainReload.RegisterOwner(this);
 #endif
         }
-        public static DLSSNeuralRenderingRuntimeStatus GetStatus() => new(true,
-            RhiCore.IsD3D12Active,
-            RhiCore.IsDlssNrAvailable,
-            RhiCore.DlssNrInitResult,
-            RhiCore.DlssNrLastCreateResult,
-            RhiCore.DlssNrLastEvaluateResult);
+        // The other getters call into the native plugin, which isn't there without a D3D12 device.
+        public static DLSSNeuralRenderingRuntimeStatus GetStatus() => !RhiCore.IsD3D12Active
+            ? new(true, false, false, 0, 0, 0)
+            : new(true,
+                true,
+                RhiCore.IsDlssNrAvailable,
+                RhiCore.DlssNrInitResult,
+                RhiCore.DlssNrLastCreateResult,
+                RhiCore.DlssNrLastEvaluateResult);
 
         public void Enqueue(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
@@ -67,7 +70,7 @@ namespace Illusion.Rendering.UnityRHI
                 {
                     _warnedUnavailable = true;
                     IllusionLog.Warning($"DLSS Neural Rendering: Pass disabled: D3D12/NR runtime unavailable " +
-                        $"(init=0x{unchecked((uint)RhiCore.DlssNrInitResult):X8}).");
+                        $"(init=0x{unchecked((uint)GetStatus().InitResult):X8}).");
                 }
                 return;
             }

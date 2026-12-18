@@ -67,6 +67,44 @@ namespace Illusion.Rendering.Editor
         [DllImport("kernel32")]
         private static extern bool FreeLibrary(IntPtr module);
 
+        // Linux: the system DXC (e.g. the directx-shader-compiler package). Its COM vtables match Windows, but wchar_t is UTF-32.
+        [DllImport("libdl.so.2")]
+        private static extern IntPtr dlopen(string path, int flags);
+
+        [DllImport("libdl.so.2")]
+        private static extern IntPtr dlsym(IntPtr module, string name);
+
+        [DllImport("libc")]
+        private static extern int sigaction(int signal, IntPtr action, IntPtr previous);
+
+        private static bool s_SignalsGuarded;
+
+        // LLVM in libdxcompiler installs crash handlers on its first compile, including for SIGXCPU, which Mono uses to suspend
+        // threads for the GC, so the next collection kills the editor. Compile once and put the editor's handlers back;
+        // LLVM does not install them again.
+        private static void GuardSignals(DxcCompiler dxc)
+        {
+            const int Size = 256, Count = 32;
+            IntPtr saved = Marshal.AllocHGlobal(Size * Count);
+            try
+            {
+                for (int signal = 1; signal < Count; signal++)
+                    sigaction(signal, IntPtr.Zero, saved + signal * Size);
+                dxc.Run("float4 Warmup() { return 0; }\n", new List<string> { "warmup.hlsl", "-P" });
+                for (int signal = 1; signal < Count; signal++)
+                    if (signal != 9 && signal != 19)
+                        sigaction(signal, saved + signal * Size, IntPtr.Zero);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(saved);
+            }
+        }
+
+        internal static readonly bool IsLinux = UnityEngine.Application.platform == UnityEngine.RuntimePlatform.LinuxEditor;
+        private static string LinuxLibrary => Environment.GetEnvironmentVariable("ILLUSION_DXC_LIBRARY") ?? "/usr/lib/libdxcompiler.so";
+        internal static string LinuxExecutable => Environment.GetEnvironmentVariable("ILLUSION_DXC") ?? "/usr/bin/dxc";
+
         private const uint LoadWithAlteredSearchPath = 0x8;
         private const int OutErrors = 2;
         private const int OutHlsl = 6;
@@ -88,6 +126,12 @@ namespace Illusion.Rendering.Editor
         {
             get
             {
+                if (IsLinux)
+                {
+                    using var sha = System.Security.Cryptography.SHA256.Create();
+                    using var stream = File.OpenRead(LinuxLibrary);
+                    return "libdxcompiler:" + BitConverter.ToString(sha.ComputeHash(stream));
+                }
                 var versions = new StringBuilder();
                 foreach (string name in new[] { "dxc.exe", "dxcompiler.dll", "dxil.dll" })
                 {
@@ -103,11 +147,11 @@ namespace Illusion.Rendering.Editor
 
         public static DxcCompiler Create()
         {
-            string path = FileUtil.GetPhysicalPath("Packages/com.kurisu.unityrhi/Plugins/x86_64/dxcompiler.dll");
-            IntPtr module = LoadLibraryExW(path, IntPtr.Zero, LoadWithAlteredSearchPath);
+            string path = IsLinux ? LinuxLibrary : FileUtil.GetPhysicalPath("Packages/com.kurisu.unityrhi/Plugins/x86_64/dxcompiler.dll");
+            IntPtr module = IsLinux ? dlopen(path, 2) : LoadLibraryExW(path, IntPtr.Zero, LoadWithAlteredSearchPath);
             if (module == IntPtr.Zero)
                 throw new InvalidOperationException($"Could not load '{path}'.");
-            IntPtr proc = GetProcAddress(module, "DxcCreateInstance");
+            IntPtr proc = IsLinux ? dlsym(module, "DxcCreateInstance") : GetProcAddress(module, "DxcCreateInstance");
             if (proc == IntPtr.Zero)
                 throw new InvalidOperationException("dxcompiler.dll has no DxcCreateInstance export.");
             var create = Marshal.GetDelegateForFunctionPointer<CreateInstanceFn>(proc);
@@ -116,6 +160,17 @@ namespace Illusion.Rendering.Editor
             Check(create(ref s_ClsidCompiler, ref s_IidCompiler3, out dxc._compiler), "create compiler");
             Check(create(ref s_ClsidUtils, ref s_IidUtils, out dxc._utils), "create utils");
             Check(Method<CreateDefaultIncludeHandlerFn>(dxc._utils, 9)(dxc._utils, out dxc._includeHandler), "create include handler");
+            if (IsLinux)
+            {
+                lock (typeof(DxcCompiler))
+                {
+                    if (!s_SignalsGuarded)
+                    {
+                        GuardSignals(dxc);
+                        s_SignalsGuarded = true;
+                    }
+                }
+            }
             return dxc;
         }
 
@@ -126,9 +181,13 @@ namespace Illusion.Rendering.Editor
             return Run(source, args);
         }
 
-        public Result Compile(string source, string entryPoint, string profile, IEnumerable<string> arguments)
+        public Result Compile(string source, string entryPoint, string profile, IEnumerable<string> arguments) =>
+            CompileExternal(source, entryPoint, profile, arguments);
+
+        // Runs the dxc executable, so it is safe from any thread.
+        public static Result CompileExternal(string source, string entryPoint, string profile, IEnumerable<string> arguments)
         {
-            string executable = FileUtil.GetPhysicalPath("Packages/com.kurisu.unityrhi/Plugins/x86_64/dxc.exe");
+            string executable = IsLinux ? LinuxExecutable : FileUtil.GetPhysicalPath("Packages/com.kurisu.unityrhi/Plugins/x86_64/dxc.exe");
             string directory = Path.GetFullPath("Library/IllusionRP/Compiler");
             Directory.CreateDirectory(directory);
             string input = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".hlsl");
@@ -182,7 +241,7 @@ namespace Illusion.Rendering.Editor
             try
             {
                 for (int i = 0; i < arguments.Count; i++)
-                    argPointers[i] = Marshal.StringToHGlobalUni(arguments[i]);
+                    argPointers[i] = IsLinux ? Utf32(arguments[i]) : Marshal.StringToHGlobalUni(arguments[i]);
                 var buffer = new DxcBuffer
                 {
                     Ptr = pinned.AddrOfPinnedObject(),
@@ -206,6 +265,14 @@ namespace Illusion.Rendering.Editor
                         Marshal.FreeHGlobal(arg);
                 pinned.Free();
             }
+        }
+
+        private static IntPtr Utf32(string text)
+        {
+            byte[] bytes = Encoding.UTF32.GetBytes(text + "\0");
+            IntPtr memory = Marshal.AllocHGlobal(bytes.Length);
+            Marshal.Copy(bytes, 0, memory, bytes.Length);
+            return memory;
         }
 
         private static string ReadOutput(IntPtr result, int kind)
@@ -257,7 +324,9 @@ namespace Illusion.Rendering.Editor
             if (_utils != IntPtr.Zero) Release(_utils);
             if (_compiler != IntPtr.Zero) Release(_compiler);
             _includeHandler = _utils = _compiler = IntPtr.Zero;
-            if (_module != IntPtr.Zero) FreeLibrary(_module);
+            // Linux keeps the library loaded: a reload would reset LLVM and install its signal handlers again.
+            if (_module != IntPtr.Zero && !IsLinux)
+                FreeLibrary(_module);
             _module = IntPtr.Zero;
         }
     }

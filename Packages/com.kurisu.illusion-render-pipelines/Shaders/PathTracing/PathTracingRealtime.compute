@@ -10,7 +10,7 @@
 
 // @IllusionRP: Realtime passes after the stable planes are filled, from RTXPT ProcessingPasses/DenoisingGuidesBaker.hlsl
 #pragma use_dxc
-#pragma only_renderers d3d11
+#pragma only_renderers d3d11 vulkan
 
 #pragma kernel DenoiseSpecHitT
 #pragma kernel PrepareRayReconstructionInputs

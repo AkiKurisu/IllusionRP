@@ -32,7 +32,10 @@ namespace Illusion.Rendering.PathTracing
         private static bool s_Created;
         private static readonly Stack<int> s_Free = new();
         private static readonly List<int> s_Released = new();
-        private static readonly Queue<(int[] Slots, GraphicsFence Fence)> s_Pending = new();
+        private static readonly Queue<(int[] Slots, GraphicsFence? Fence, int Frame)> s_Pending = new();
+
+        // Frames a released slot waits when fences can't be polled (no async compute, e.g. Vulkan).
+        private const int ReleaseFrames = 4;
         private static int s_PendingSlots;
         private static readonly Dictionary<int, TextureEntry> s_Textures = new();
         private static readonly Dictionary<int, int> s_SlotTextures = new();
@@ -271,6 +274,7 @@ namespace Illusion.Rendering.PathTracing
         {
             if (slot < DefaultTextureCount)
                 return;
+            s_Table.Retire(slot);
             if (s_PendingSlots++ == 0)
                 RenderPipelineManager.endContextRendering += Reclaim;
             s_Released.Add(slot);
@@ -278,7 +282,7 @@ namespace Illusion.Rendering.PathTracing
 
         private static void Reclaim(ScriptableRenderContext context, List<Camera> cameras)
         {
-            while (s_Pending.Count > 0 && s_Pending.Peek().Fence.passed)
+            while (s_Pending.Count > 0 && Passed(s_Pending.Peek()))
             {
                 foreach (int slot in s_Pending.Dequeue().Slots)
                 {
@@ -289,13 +293,18 @@ namespace Illusion.Rendering.PathTracing
             }
             if (s_Released.Count > 0)
             {
-                var fence = Graphics.CreateGraphicsFence(GraphicsFenceType.AsyncQueueSynchronisation, SynchronisationStageFlags.AllGPUOperations);
-                s_Pending.Enqueue((s_Released.ToArray(), fence));
+                GraphicsFence? fence = SystemInfo.supportsAsyncCompute
+                    ? Graphics.CreateGraphicsFence(GraphicsFenceType.AsyncQueueSynchronisation, SynchronisationStageFlags.AllGPUOperations)
+                    : null;
+                s_Pending.Enqueue((s_Released.ToArray(), fence, PathTracingFrame.Index));
                 s_Released.Clear();
             }
             if (s_PendingSlots == 0)
                 RenderPipelineManager.endContextRendering -= Reclaim;
         }
+
+        private static bool Passed((int[] Slots, GraphicsFence? Fence, int Frame) pending) =>
+            pending.Fence?.passed ?? PathTracingFrame.Index - pending.Frame > ReleaseFrames;
 
         private static bool SetTexture(int slot, Texture texture)
         {

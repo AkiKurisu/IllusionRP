@@ -159,7 +159,7 @@ namespace Illusion.Rendering.Editor
         private static void RequirePathTracingPass(Material material)
         {
             if (!material.shader) throw new InvalidOperationException($"PRT capture material '{material.name}' has no shader.");
-            if (material.FindPass(PathTracingPass.MaterialPassName) < 0)
+            if (!PathTracingPass.HasMaterialPass(material))
                 throw new NotSupportedException($"PRT capture requires a {PathTracingPass.MaterialPassName} pass for '{material.shader.name}' ({material.name}).");
             ShaderMessage[] errors = ShaderUtil.GetShaderMessages(material.shader)
                 .Where(message => message.severity == ShaderCompilerMessageSeverity.Error).ToArray();

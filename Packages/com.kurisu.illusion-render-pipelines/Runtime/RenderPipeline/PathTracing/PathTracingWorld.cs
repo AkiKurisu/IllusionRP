@@ -77,7 +77,10 @@ namespace Illusion.Rendering.PathTracing
             {
                 _builtFrame = frame;
                 Inline.RecordOpacityMicromaps(cmd, _micromapShader);
-                cmd.BuildRayTracingAccelerationStructure(Scene.AccelerationStructure);
+                if (Scene.AccelerationStructure == null)
+                    PathTracingScene.ExternalBuilder?.Build(cmd, Scene.Instances, Scene.LayerMask);
+                else
+                    cmd.BuildRayTracingAccelerationStructure(Scene.AccelerationStructure);
             }
             if (_gatherPending)
             {

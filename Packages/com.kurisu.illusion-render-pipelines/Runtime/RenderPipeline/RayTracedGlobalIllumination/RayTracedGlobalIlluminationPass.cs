@@ -298,7 +298,7 @@ namespace Illusion.Rendering
             if (!_reportedDenoiser)
             {
                 _reportedDenoiser = true;
-                IllusionLog.Warning("Ray Traced GI: The NRD denoiser needs the UnityRHI package and Direct3D 12; ray traced global illumination is off.");
+                IllusionLog.Warning("Ray Traced GI: The NRD denoiser needs the UnityRHI package on Direct3D 12 or the io.davud.vulkan-rt package on Vulkan; ray traced global illumination is off.");
             }
             return false;
         }
@@ -328,7 +328,7 @@ namespace Illusion.Rendering
         {
             string reason = null;
             var registry = PathTracingInlineRegistry.Instance;
-            if (!SystemInfo.supportsInlineRayTracing)
+            if (!SystemInfo.supportsInlineRayTracing && !PathTracing.PathTracingScene.UsesVulkanPlugin)
                 reason = "the device does not support ray queries";
             else if (!PathTracingInlineResources.IsAvailable)
                 reason = "the UnityRHI scene resource table is unavailable";
@@ -1216,7 +1216,8 @@ namespace Illusion.Rendering
 
         internal void RetireOffscreenContext(int cameraId)
         {
-            if (_contexts.TryGetValue(cameraId, out var context) && !context.RetirementFence.HasValue)
+            // Without async compute (Vulkan) fences can't be polled; the context then expires after ContextReleaseFrames.
+            if (SystemInfo.supportsAsyncCompute && _contexts.TryGetValue(cameraId, out var context) && !context.RetirementFence.HasValue)
                 context.RetirementFence = Graphics.CreateGraphicsFence(GraphicsFenceType.AsyncQueueSynchronisation,
                     SynchronisationStageFlags.AllGPUOperations);
         }

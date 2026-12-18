@@ -215,13 +215,14 @@ namespace Illusion.Rendering.PathTracing
             bool hasBlock = renderer.HasPropertyBlock();
             if (hasBlock)
                 renderer.GetPropertyBlock(_rendererBlock);
-            int subMeshes = Mathf.Min(mesh.subMeshCount, record.Materials.Count);
+            int firstSubMesh = record.FirstSubMesh;
+            int subMeshes = Mathf.Min(mesh.subMeshCount - firstSubMesh, record.Materials.Count);
             for (int slot = 0; slot < subMeshes; slot++)
             {
                 Material material = record.Materials[slot];
                 if (!material)
                     continue;
-                SubMeshDescriptor subMesh = mesh.GetSubMesh(slot);
+                SubMeshDescriptor subMesh = mesh.GetSubMesh(firstSubMesh + slot);
                 var geometry = template;
                 geometry.IndexStart = (uint)subMesh.indexStart;
                 geometry.BaseVertex = (uint)subMesh.baseVertex;
@@ -248,7 +249,7 @@ namespace Illusion.Rendering.PathTracing
                     geometry.MaterialData = MaterialRecord(registry.Evaluators[evaluator], evaluator, material, block, blockKey, frame);
                     EvaluatedGeometries++;
                     if (renderer is MeshRenderer meshRenderer)
-                        _micromaps.Collect(this, meshRenderer, mesh, slot, _geometries.Count, registry.Evaluators[evaluator].StandardCoverage, geometry.MaterialData, _materialData);
+                        _micromaps.Collect(this, meshRenderer, mesh, firstSubMesh + slot, _geometries.Count, registry.Evaluators[evaluator].StandardCoverage, geometry.MaterialData, _materialData);
                 }
                 _geometries.Add(geometry);
             }
@@ -299,7 +300,7 @@ namespace Illusion.Rendering.PathTracing
 
         private static void ReportException(Material material)
         {
-            if (!material.shader || material.FindPass(PathTracingPass.MaterialPassName) < 0)
+            if (!material.shader || !PathTracingPass.HasMaterialPass(material))
                 return;
             string keywords = string.Join(" ", material.shaderKeywords);
             if (!s_ReportedExceptions.Add((material.shader.GetInstanceID(), keywords)))
