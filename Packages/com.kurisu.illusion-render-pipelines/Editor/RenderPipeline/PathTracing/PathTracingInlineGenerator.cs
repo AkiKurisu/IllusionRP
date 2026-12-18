@@ -19,9 +19,7 @@ namespace Illusion.Rendering.Editor
     internal static class PathTracingInlineGenerator
     {
         internal const string OutputFolder = "Assets/IllusionRP.Generated/PathTracingInline";
-        internal const string EvaluatorsPath = OutputFolder + "/PathTracingInlineEvaluators.hlsl";
-        internal const string AnyHitEvaluatorsPath = OutputFolder + "/PathTracingInlineAnyHitEvaluators.hlsl";
-        internal const string RegistryPath = OutputFolder + "/Resources/" + PathTracingInlineRegistry.ResourceName + ".asset";
+       
         internal const string PreludeInclude = "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/PathTracing/Inline/PathTracingInline.hlsl";
         private const string UnitMarker = "#pragma PT_INLINE_UNIT_MARKER";
         private const string StandardCoverageProbe = "PT_INLINE_STANDARD_COVERAGE_PROBE";
@@ -72,6 +70,11 @@ namespace Illusion.Rendering.Editor
             .SelectMany(data => data.rendererFeatures)
             .OfType<IllusionRendererFeature>()
             .Any(feature => feature.isActive && (feature.pathTracing || feature.rayTracedGlobalIllumination));
+
+
+        public static string RegistryPath => OutputFolder + "/Resources/" + PathTracingBackend.CurrentBackend.ResourceName + ".asset";
+        public static string EvaluatorsPath => OutputFolder + "/PathTracingInlineEvaluators" + PathTracingBackend.CurrentBackend.OutputHlslExtension;
+        public static string AnyHitEvaluatorsPath => OutputFolder + "/PathTracingInlineAnyHitEvaluators" + (PathTracingBackend.CurrentBackend.OutputHlslExtension);
 
         public static void Generate(bool force)
         {
@@ -392,7 +395,7 @@ namespace Illusion.Rendering.Editor
             var existing = AssetDatabase.LoadAssetAtPath<PathTracingInlineRegistry>(RegistryPath);
             bool created = !existing;
             var registry = existing ? UnityEngine.Object.Instantiate(existing) : ScriptableObject.CreateInstance<PathTracingInlineRegistry>();
-            registry.name = PathTracingInlineRegistry.ResourceName;
+            registry.name = PathTracingBackend.CurrentBackend.ResourceName;
             if (created || force || registry.Hash != hash || registry.Evaluators.Length != units.Count)
             {
                 registry.Hash = hash;
@@ -462,8 +465,22 @@ namespace Illusion.Rendering.Editor
             };
         }
 
+        // A player gets the registry of its own graphics API, which only an editor on that platform can generate.
+        internal static void WarnIfRegistryMissing(BuildTarget target)
+        {
+            if (!IsEnabled || target != BuildTarget.StandaloneWindows64 && target != BuildTarget.StandaloneLinux64)
+                return;
+            bool vulkan = target == BuildTarget.StandaloneLinux64;
+            var registry = AssetDatabase.LoadAssetAtPath<PathTracingInlineRegistry>(RegistryPath);
+            if (registry && registry.Reference != null && registry.Reference.RayGenSer)
+                return;
+            IllusionLog.Warning($"Inline Ray Tracing: '{RegistryPath}' is missing, so the {target} player will have no path tracing or ray traced GI. " +
+                $"Generate it in a {(vulkan ? "Linux" : "Windows")} editor (Tools > IllusionRP > Generate Inline Evaluators) and bring the " +
+                $"{(vulkan ? "Vulkan" : "D3D12")} files of '{OutputFolder}' into this project.");
+        }
+
         // Outputs that the registry no longer references would still import and compile in the background, and unloading them
-        // waits for that compile.
+        // waits for that compile. Only this editor's backend: another backend's files belong to its own registry.
         private static void RemoveObsoleteOutputs(PathTracingInlineRegistry registry)
         {
             if (!registry)
@@ -474,7 +491,8 @@ namespace Illusion.Rendering.Editor
                 if (property.propertyType == SerializedPropertyType.ObjectReference && property.objectReferenceValue)
                     live.Add(AssetDatabase.GetAssetPath(property.objectReferenceValue));
             string[] obsolete = Directory.GetFiles(OutputFolder).Select(path => path.Replace('\\', '/'))
-                .Where(path => !path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) && !live.Contains(path)).ToArray();
+                .Where(path => !path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) && !live.Contains(path) &&
+                    PathTracingBackend.IsCurrentBackendFile(path)).ToArray();
             if (obsolete.Length == 0)
                 return;
             var failed = new List<string>();

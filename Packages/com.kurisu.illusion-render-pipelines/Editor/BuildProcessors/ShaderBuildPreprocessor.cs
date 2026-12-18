@@ -122,6 +122,7 @@ namespace Illusion.Rendering.Editor
         public void OnPreprocessBuild(BuildReport report)
         {
             ShaderBuildPreprocessor.Gather(report.summary.platform);
+            PathTracingInlineGenerator.WarnIfRegistryMissing(report.summary.platform);
         }
     }
 

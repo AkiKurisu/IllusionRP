@@ -21,15 +21,14 @@ namespace Illusion.Rendering.PathTracing.Vulkan
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Register()
         {
-            // Registered whenever the package is present, so the editor generates Vulkan programs even before a Vulkan device exists.
+            // Only on a Vulkan device: the UnityRHI backend registers into the same slots on every other one.
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Vulkan)
+                return;
             PathTracingInlineBackend.Register(() => VulkanRayTracing.IsAvailable ? new Table() : null);
             PathTracingInlineDispatchBackend.Register(program => new Dispatch(program));
             PathTracingScene.ExternalBuilder = new SceneBuilder();
-            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan)
-            {
-                PathTracingRayReconstructionLoader.Register(() => new VulkanPathTracingRayReconstruction());
-                PathTracingOpacityMicromapBackend.Register(() => new VulkanPathTracingOpacityMicromaps());
-            }
+            PathTracingRayReconstructionLoader.Register(() => new VulkanPathTracingRayReconstruction());
+            PathTracingOpacityMicromapBackend.Register(() => new VulkanPathTracingOpacityMicromaps());
         }
 
         private sealed class Table : IPathTracingInlineResourceTable
