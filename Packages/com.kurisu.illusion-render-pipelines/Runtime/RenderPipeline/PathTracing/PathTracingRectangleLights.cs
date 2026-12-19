@@ -37,7 +37,7 @@ namespace Illusion.Rendering.PathTracing
                 renderer.enabled = false;
                 var filter = renderer.GetComponent<MeshFilter>();
                 if (filter && filter.sharedMesh && filter.sharedMesh.name == ProxyName && filter.sharedMesh.hideFlags == HideFlags.HideAndDontSave)
-                    CoreUtils.Destroy(filter.sharedMesh);
+                    IllusionRenderingUtils.DestroyMesh(filter.sharedMesh);
                 CoreUtils.Destroy(renderer.sharedMaterial);
                 CoreUtils.Destroy(renderer.gameObject);
             }
@@ -105,7 +105,7 @@ namespace Illusion.Rendering.PathTracing
             if (--_owners != 0) return;
             foreach (var entry in Entries.Values) Destroy(entry);
             Entries.Clear(); Active.Clear(); Stale.Clear();
-            CoreUtils.Destroy(_mesh); _mesh = null;
+            IllusionRenderingUtils.DestroyMesh(_mesh); _mesh = null;
         }
     }
 }
