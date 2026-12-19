@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.4 |
+| Version | 1.4.5 |
 | Status | Living |
-| Date | 2026-12-04 |
+| Date | 2026-12-17 |
 | Related Specs | [Render Resources](render-resources.md), [Materials and Shaders](materials-and-shaders.md) |
 
 IllusionRP extends URP's Universal Renderer through a renderer feature rather than owning a separate raster pipeline. Forward and Forward+ are the supported material paths. URP retains its standard stages; IllusionRP inserts feature work and publishes the state its materials consume.
@@ -18,6 +18,14 @@ IllusionRP extends URP's Universal Renderer through a renderer feature rather th
 - Scene components supply registered inputs such as decals, light anchors, shadow casters and probes without transferring scene ownership.
 
 Deferred cameras skip Forward GBuffer, wet surfaces and [area lights](area-lights.md). Existing Deferred pass topology does not imply support for IllusionRP's Forward material contract.
+
+## Native D3D12 lifetime
+
+The native graphics host owns the entry points shared by inline ray tracing and raster overrides. A raster client registers once per device before acquiring pipelines. It observes graphics pipelines both at creation and when loaded from a library. An override applies to one indexed draw or one indirect command and restores the previous pipeline before returning. Unmatched draws run unchanged.
+
+Pausing a client waits for active substitutions to finish without removing the host's entry points. The client clears its command-list selections but continues tracking device mappings and retains reusable pipeline identities across Play Mode sessions. Each recording session explicitly resumes selection. Unregistration waits for callbacks to finish before the client releases its tables or unloads. Device shutdown detaches the observer even if the client has already stopped.
+
+A native pipeline library owns an immutable copy of its serialized input for its entire lifetime. Closing the scene, ending the plug-in session or clearing the Editor cache must not invalidate that copy. Saving the updated library does not require the caller's original buffer.
 
 ## Enablement
 
@@ -72,7 +80,7 @@ This optional full-resolution stage replaces post-processed color using matching
 
 Each camera owns its context. Size, configuration, camera cuts, projection changes or skipped work invalidate history; explicit reset affects all contexts. Initialization/dispatch failure preserves the input image. Input debug displays prepared inputs without evaluation.
 
-Unity owns the input and output textures. The DX12 backend binds these textures to the camera context on the render thread before its first dispatch, rather than synchronously resolving native texture handles on the main thread. The prepared inputs, native dispatch and output resolve stay ordered on Unity's graphics queue for both real-time and offscreen cameras.
+Unity owns the input and output textures. In Unity's simulated single-threaded mode, the DX12 backend wraps the color, motion, depth and output textures once when creating the camera context. The context releases these wrappers before releasing the Unity textures. In other modes, a graphics callback binds the textures before the first dispatch without synchronizing the main thread. Input preparation, native dispatch and output resolve run in order on Unity's graphics queue for both real-time and offscreen cameras.
 
 ## Runtime switches
 

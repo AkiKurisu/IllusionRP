@@ -148,6 +148,9 @@ namespace Illusion.Rendering
 
         private bool UseRayTracedGlobalIllumination(Camera camera, IllusionRuntimeRenderingConfig config, bool isDeferred)
         {
+#if UNITY_EDITOR
+            if (PathTracingInlineResources.Suspended) return false;
+#endif
             if (_rayTracedGlobalIlluminationPass == null || isDeferred || !config.EnableRayTracedGlobalIllumination || !IsPathTracingCamera(camera))
                 return false;
             var volume = VolumeManager.instance.stack.GetComponent<RayTracedGlobalIllumination>();

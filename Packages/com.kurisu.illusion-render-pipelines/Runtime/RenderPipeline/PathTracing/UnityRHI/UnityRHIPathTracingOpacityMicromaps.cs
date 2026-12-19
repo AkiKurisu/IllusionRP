@@ -51,5 +51,7 @@ namespace Illusion.Rendering.PathTracing.UnityRHI
         public void Detach(ulong indexAddress, uint indexCount) => UnityRhiDetachOpacityMicromap(indexAddress, indexCount);
 
         public void Issue(CommandBuffer cmd) => cmd.IssuePluginEvent(_callback, _event);
+
+        public void WaitForIdle() => global::UnityRhi.RhiCore.WaitForGpuIdle();
     }
 }

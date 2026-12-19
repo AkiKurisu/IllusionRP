@@ -122,6 +122,7 @@ namespace Illusion.Rendering.PathTracing
     {
         private const int PendingStatus = unchecked((int)0x8000000A);
         private PathTracingInlineProgram _program;
+        private int _moduleRevision;
         private IPathTracingInlineDispatch _backend;
         private Exception _failure;
         private GraphicsBuffer _extension;
@@ -129,9 +130,11 @@ namespace Illusion.Rendering.PathTracing
 
         public void SetProgram(PathTracingInlineProgram program)
         {
-            if (_program != program)
+            int revision = program?.Materials.Length > 0 ? PathTracingRuntimeMaterials.Revision : 0;
+            if (_program != program || _moduleRevision != revision)
             {
                 Dispose();
+                _moduleRevision = revision;
                 _program = program;
             }
             if (program?.Compute == null || !program.Compute.IsSupported(0))

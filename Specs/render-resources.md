@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.4 |
+| Version | 1.4.5 |
 | Status | Living |
-| Date | 2026-12-05 |
+| Date | 2026-12-17 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Area Lights](area-lights.md), [Ray Tracing Scene](ray-tracing-scene.md) |
 
 IllusionRP resources connect producers, material consumers and temporal rendering. [Rendering Pipeline](rendering-pipeline.md) owns frame order; feature specifications own the meaning of their outputs.
@@ -92,5 +92,7 @@ Global publication is a producer/consumer contract, not resource ownership. CPU 
 Compute paths require renderer preference, runtime permission and device support. Any asynchronous producer must synchronize through declared resource dependencies, never through global publication alone.
 
 ## Release
+
+In the Editor, a feature releases its passes and subscriptions when Unity disables it, even if URP initialized it on an inactive asset without constructing a renderer. URP releases global constant buffers at pipeline shutdown. Recreating or disposing of a feature must not invalidate another renderer's bindings.
 
 The allocator owns release of persistent targets, buffers, materials, native storage and subscriptions. Renderer disposal releases camera states and neutral resources. Camera-specific backend contexts are released with their camera or backend. Pending asynchronous work remains owned until completion and cannot access disposed state.

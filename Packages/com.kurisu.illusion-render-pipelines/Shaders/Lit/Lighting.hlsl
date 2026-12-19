@@ -135,17 +135,13 @@ half3 LightingPhysicallyBased(BRDFData brdfData, BRDFData brdfDataClearCoat, Lig
 ////////////////////////////////////////////////////////////////////////////////
 /// PBR lighting...
 ////////////////////////////////////////////////////////////////////////////////
-half4 UniversalFragmentPBR(InputData inputData, SurfaceData surfaceData ILLUSION_LIT_LIGHTING_PARAMETERS)
+half4 UniversalFragmentPBR(InputData inputData, SurfaceData surfaceData, BRDFData brdfData ILLUSION_LIT_LIGHTING_PARAMETERS)
 {
 #if defined(_SPECULARHIGHLIGHTS_OFF)
     bool specularHighlightsOff = true;
 #else
     bool specularHighlightsOff = false;
 #endif
-    BRDFData brdfData;
-
-    // NOTE: can modify "surfaceData"...
-    InitializeBRDFData(surfaceData, brdfData);
     WetSurfaceLightingState wetSurface = ApplyWetSurface(inputData.normalizedScreenSpaceUV,
         surfaceData, inputData, brdfData);
 
@@ -297,6 +293,13 @@ half4 UniversalFragmentPBR(InputData inputData, SurfaceData surfaceData ILLUSION
 #else
     return CalculateFinalColor(lightingData, surfaceData.alpha);
 #endif
+}
+
+half4 UniversalFragmentPBR(InputData inputData, SurfaceData surfaceData ILLUSION_LIT_LIGHTING_PARAMETERS)
+{
+    BRDFData brdfData;
+    InitializeBRDFData(surfaceData, brdfData);
+    return UniversalFragmentPBR(inputData, surfaceData, brdfData ILLUSION_LIT_LIGHTING_ARGUMENTS);
 }
 
 #endif

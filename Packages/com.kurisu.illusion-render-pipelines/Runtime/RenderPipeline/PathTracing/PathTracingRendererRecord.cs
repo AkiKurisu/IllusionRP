@@ -155,6 +155,7 @@ namespace Illusion.Rendering.PathTracing
         private void ReportMissingPass(Material material)
         {
             if (!_checkedMaterials.Add(material.GetInstanceID()) || !material.shader
+                || PathTracingRuntimeMaterials.Find(material) >= 0
                 || material.FindPass(PathTracingPass.MaterialPassName) >= 0 || !ReportedShaders.Add(material.shader))
                 return;
             IllusionLog.Warning($"Path Tracing: Shader '{material.shader.name}' has no {PathTracingPass.MaterialPassName} pass and renders as a diagnostic surface.", material);
