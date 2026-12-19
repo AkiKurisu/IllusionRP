@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -32,6 +33,10 @@ namespace Illusion.Rendering.PathTracing
         {
             bool IsAvailable { get; }
             void Build(CommandBuffer cmd, PathTracingInstanceTable instances, int layerMask);
+
+            // A scene of exactly these records, for bakes: instance i is records[i] at transforms[i] with every sub-mesh of its
+            // materials, visible to every ray mask.
+            void Build(CommandBuffer cmd, IReadOnlyList<PathTracingRendererRecord> records, IReadOnlyList<Matrix4x4> transforms);
         }
 
         internal static IExternalBuilder ExternalBuilder;

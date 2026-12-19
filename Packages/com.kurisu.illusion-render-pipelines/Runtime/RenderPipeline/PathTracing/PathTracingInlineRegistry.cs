@@ -72,6 +72,9 @@ namespace Illusion.Rendering
         public PathTracing.PathTracingInlineProgram FinalShading;
         // Vulkan only: the opacity micromap bake, which reads coverage textures through the plugin's resource table.
         public PathTracing.PathTracingInlineProgram OpacityMicromapBake;
+        // Vulkan only: the PRT bake's rays. D3D12 bakes with PRTBakeTrace.raytrace.
+        public PathTracing.PathTracingInlineProgram PRTBakeCapture;
+        public PathTracing.PathTracingInlineProgram PRTBakePlacement;
 
         public string Hash;
         [HideInInspector] public string ModulesHash;

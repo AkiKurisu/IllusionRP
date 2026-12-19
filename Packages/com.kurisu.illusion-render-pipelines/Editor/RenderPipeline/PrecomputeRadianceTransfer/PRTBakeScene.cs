@@ -13,6 +13,7 @@ namespace Illusion.Rendering.Editor
 {
     internal readonly struct PRTBakeInstance
     {
+        internal readonly Renderer Renderer;
         internal readonly Mesh Mesh;
         internal readonly Matrix4x4 LocalToWorld;
         internal readonly Material Material;
@@ -25,6 +26,7 @@ namespace Illusion.Rendering.Editor
         internal PRTBakeInstance(Renderer renderer, Mesh mesh, Matrix4x4 localToWorld, Material material, MaterialPropertyBlock properties,
             int submeshIndex, uint materialKey)
         {
+            Renderer = renderer;
             Mesh = mesh;
             LocalToWorld = localToWorld;
             Material = material;

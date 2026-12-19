@@ -55,6 +55,7 @@ namespace Illusion.Rendering.Editor
             string key = Hash128.Compute(Version + rulesVersion + toolchain + string.Join(" ", arguments) + shared +
                 string.Concat(materials.Select(m => m.Body + m.AnyHitBody)) + sources + File.ReadAllText(PathTracingInlineGenerator.AnyHitEvaluatorsPath)).ToString();
             var shading = new[] { registry.Performance, registry.Quality, registry.CacheUpdate, registry.Reference, registry.Build, registry.Fill };
+            if (vulkan) shading = shading.Concat(new[] { registry.PRTBakeCapture, registry.PRTBakePlacement }).ToArray();
             var visibility = new[] { registry.TemporalResampling, registry.SpatialResampling, registry.FinalShading };
             if (registry.ModulesHash == key && shading.Concat(visibility).All(p => p?.Compute && p.RayGenSer && p.Coverage) &&
                 shading.All(p => p.Materials.Length == materials.Length && p.Materials.All(m => m.Code)) && visibility.All(p => p.Materials.Length == 0))
@@ -127,6 +128,12 @@ namespace Illusion.Rendering.Editor
             registry.TemporalResampling = Program("InlineTemporalResampling", resampling, "RayTracedGITemporalResamplingPixel", materialModules: false);
             registry.SpatialResampling = Program("InlineSpatialResampling", resampling, "RayTracedGISpatialResamplingPixel", materialModules: false);
             registry.FinalShading = Program("InlineFinalShading", resampling, "RayTracedGIFinalShadingPixel", materialModules: false);
+            if (vulkan)
+            {
+                const string bake = Shaders + "PrecomputeRadianceTransfer/PRTBakeTraceInline.hlsl";
+                registry.PRTBakeCapture = Program("InlinePRTBakeCapture", bake, "PRTBakeCapture");
+                registry.PRTBakePlacement = Program("InlinePRTBakePlacement", bake, "PRTBakePlacement");
+            }
 
             var abi = new Bindings(jobs.Select(j => j.Document));
             foreach (var job in jobs)

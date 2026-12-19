@@ -42,7 +42,13 @@ namespace Illusion.Rendering.PathTracing
         private readonly MaterialPropertyBlock _slotBlock = new();
         private readonly List<DeformingRenderer> _deforming = new();
         private readonly Dictionary<EntityId, DeformingRenderer> _previousDeforming = new();
-        private readonly PathTracingOpacityMicromaps _micromaps = PathTracingOpacityMicromaps.Shared;
+        // Null for a scene that isn't the rendered one (a bake's): micromaps follow the rendered scene's BLASes.
+        private readonly PathTracingOpacityMicromaps _micromaps;
+
+        public PathTracingInlineScene(bool opacityMicromaps = true)
+        {
+            _micromaps = opacityMicromaps ? PathTracingOpacityMicromaps.Shared : null;
+        }
 
         private GraphicsBuffer _geometryBuffer;
         private GraphicsBuffer _instanceBuffer;
@@ -65,21 +71,24 @@ namespace Illusion.Rendering.PathTracing
 
         public bool IsReady => _geometryBuffer != null && _registry;
 
-        public void Update(PathTracingInstanceTable instances, int frame)
+        public void Update(PathTracingInstanceTable instances, int frame) => Update(instances.Records, instances.Version, frame);
+
+        // version: changes when the records do.
+        public void Update(IReadOnlyList<PathTracingRendererRecord> records, int version, int frame)
         {
             PathTracingInlineRegistry registry = PathTracingInlineRegistry.Instance;
             if (!registry || !PathTracingInlineResources.IsAvailable)
                 return;
             PathTracingInlineResources.BeginFrame(frame);
-            _micromaps.CheckCoverageTextures();
-            if (_version != instances.Version || _generation != PathTracingInlineResources.Generation || _registry != registry || _modulesHash != registry.ModulesHash)
+            _micromaps?.CheckCoverageTextures();
+            if (_version != version || _generation != PathTracingInlineResources.Generation || _registry != registry || _modulesHash != registry.ModulesHash)
             {
-                _version = instances.Version;
+                _version = version;
                 _registry = registry;
                 _modulesHash = registry.ModulesHash;
-                _micromaps.BeginRebuild();
-                Rebuild(instances, registry, frame);
-                _micromaps.EndRebuild();
+                _micromaps?.BeginRebuild();
+                Rebuild(records, registry, frame);
+                _micromaps?.EndRebuild();
                 _generation = PathTracingInlineResources.Generation;
                 Upload();
             }
@@ -136,7 +145,7 @@ namespace Illusion.Rendering.PathTracing
                 _geometryBuffer.SetData(_geometries, _firstDeformingGeometry, _firstDeformingGeometry, _geometries.Count - _firstDeformingGeometry);
         }
 
-        private void Rebuild(PathTracingInstanceTable instances, PathTracingInlineRegistry registry, int frame)
+        private void Rebuild(IReadOnlyList<PathTracingRendererRecord> records, PathTracingInlineRegistry registry, int frame)
         {
             _geometries.Clear();
             _instanceGeometries.Clear();
@@ -157,7 +166,6 @@ namespace Illusion.Rendering.PathTracing
             ExceptionGeometries = 0;
 
             // Deforming geometry follows the static geometry so that its per-frame updates upload one range.
-            IReadOnlyList<PathTracingRendererRecord> records = instances.Records;
             for (int i = 0; i < records.Count; i++)
                 _instanceGeometries.Add(records[i].Renderer is SkinnedMeshRenderer ? NoGeometry : AddRenderer(records[i], registry, frame));
             _firstDeformingGeometry = _geometries.Count;
@@ -249,7 +257,7 @@ namespace Illusion.Rendering.PathTracing
                     geometry.Evaluator = (uint)evaluator;
                     geometry.MaterialData = MaterialRecord(registry.Evaluators[evaluator], evaluator, material, block, blockKey, frame);
                     EvaluatedGeometries++;
-                    if (renderer is MeshRenderer meshRenderer)
+                    if (_micromaps != null && renderer is MeshRenderer meshRenderer)
                         _micromaps.Collect(this, meshRenderer, mesh, firstSubMesh + slot, _geometries.Count, registry.Evaluators[evaluator].StandardCoverage, geometry.MaterialData, _materialData);
                 }
                 _geometries.Add(geometry);
@@ -508,12 +516,12 @@ namespace Illusion.Rendering.PathTracing
         public void RecordOpacityMicromaps(CommandBuffer cmd, ComputeShader bake)
         {
             if (IsReady)
-                _micromaps.Record(cmd, bake, this);
+                _micromaps?.Record(cmd, bake, this);
         }
 
         public void Dispose()
         {
-            _micromaps.Forget(this);
+            _micromaps?.Forget(this);
             int frame = PathTracingFrame.Index;
             foreach (EntityId texture in _textures)
                 PathTracingInlineResources.ReleaseTexture(texture, frame);

@@ -86,8 +86,11 @@ namespace Illusion.Rendering.Editor
         {
             const int Size = 256, Count = 32;
             IntPtr saved = Marshal.AllocHGlobal(Size * Count);
+            // A collection while LLVM's handlers are in place kills the editor too, so none may start during the warmup.
+            var mode = UnityEngine.Scripting.GarbageCollector.GCMode;
             try
             {
+                UnityEngine.Scripting.GarbageCollector.GCMode = UnityEngine.Scripting.GarbageCollector.Mode.Disabled;
                 for (int signal = 1; signal < Count; signal++)
                     sigaction(signal, IntPtr.Zero, saved + signal * Size);
                 dxc.Run("float4 Warmup() { return 0; }\n", new List<string> { "warmup.hlsl", "-P" });
@@ -97,6 +100,7 @@ namespace Illusion.Rendering.Editor
             }
             finally
             {
+                UnityEngine.Scripting.GarbageCollector.GCMode = mode;
                 Marshal.FreeHGlobal(saved);
             }
         }

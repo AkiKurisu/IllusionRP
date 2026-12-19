@@ -21,7 +21,7 @@ namespace Illusion.Rendering.Editor
         private readonly ComputeShader _reflectionProbeSampleCS;
         private readonly int _reflectionKernel;
         private PRTBakeScene _scene;
-        private PRTBakeTracer _tracer;
+        private IPRTBakeTracer _tracer;
         private Camera _camera;
         private RenderTexture _lighting;
         private ComputeBuffer _directions;
@@ -56,7 +56,9 @@ namespace Illusion.Rendering.Editor
             _scene = new PRTBakeScene(renderers);
             if (_scene.emptyGeometry.Length > 0)
                 IllusionLog.Verbose($"PRT: Capture skipped empty geometry: {string.Join("; ", _scene.emptyGeometry)}.");
-            _tracer = new PRTBakeTracer(_traceShader, _scene.instances, _sceneTime);
+            _tracer = PathTracing.PathTracingScene.UsesVulkanPlugin
+                ? new PRTBakeInlineTracer(_scene.instances, _sceneTime)
+                : new PRTBakeTracer(_traceShader, _scene.instances, _sceneTime);
         }
 
         public async Task BakeVolume(PRTProbeVolume volume, CancellationToken token = default)
@@ -75,12 +77,8 @@ namespace Illusion.Rendering.Editor
             using var probes = Upload(positions.Select(p => (Vector4)p).ToArray(), 16);
             using var directions = Upload(samples, 16);
             using var output = new GraphicsBuffer(GraphicsBuffer.Target.Structured, samples.Length * positions.Length, PRTCaptureSample.Stride);
-            using (var cmd = new CommandBuffer { name = "PRT Bake Capture" })
-            {
-                _tracer.Capture(cmd, probes, positions.Length, directions, samples.Length, output);
-                Graphics.ExecuteCommandBuffer(cmd);
-            }
-            PRTCaptureSample[] batch = await Readback<PRTCaptureSample>(output);
+            PRTCaptureSample[] batch = await Trace<PRTCaptureSample>(output, token, "PRT Bake Capture",
+                cmd => _tracer.Capture(cmd, probes, positions.Length, directions, samples.Length, output));
             token.ThrowIfCancellationRequested();
             var result = new PRTProbeBakeSamples[positions.Length];
             for (int i = 0; i < positions.Length; i++)
@@ -98,14 +96,30 @@ namespace Illusion.Rendering.Editor
             using var probes = Upload(positions.Select(p => (Vector4)p).ToArray(), 16);
             using var bias = Upload(biases, 8);
             using var output = new GraphicsBuffer(GraphicsBuffer.Target.Structured, positions.Length, 16);
-            using (var cmd = new CommandBuffer { name = "PRT Bake Placement" })
-            {
-                _tracer.Place(cmd, probes, bias, positions.Length, searchDistance, output);
-                Graphics.ExecuteCommandBuffer(cmd);
-            }
-            Vector4[] placements = await Readback<Vector4>(output);
+            Vector4[] placements = await Trace<Vector4>(output, token, "PRT Bake Placement",
+                cmd => _tracer.Place(cmd, probes, bias, positions.Length, searchDistance, output));
             token.ThrowIfCancellationRequested();
             return placements.Select(p => new PRTProbePlacement(p, p.w > 0.5f)).ToArray();
+        }
+
+        // Records and reads back one dispatch, again while the tracer reports that it was skipped (pipelines still building).
+        private async Task<T[]> Trace<T>(GraphicsBuffer output, CancellationToken token, string name, Action<CommandBuffer> record) where T : struct
+        {
+            double deadline = EditorApplication.timeSinceStartup + 300;
+            while (true)
+            {
+                using (var cmd = new CommandBuffer { name = name })
+                {
+                    record(cmd);
+                    Graphics.ExecuteCommandBuffer(cmd);
+                }
+                T[] result = await Readback<T>(output);
+                if (_tracer.LastDispatchRan) return result;
+                token.ThrowIfCancellationRequested();
+                if (EditorApplication.timeSinceStartup > deadline)
+                    throw new TimeoutException($"{name}: the ray tracing program never ran. Check the console for pipeline errors.");
+                await Task.Delay(250, token);
+            }
         }
 
         private static GraphicsBuffer Upload<T>(T[] data, int stride) where T : struct

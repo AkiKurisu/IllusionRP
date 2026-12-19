@@ -102,6 +102,22 @@ namespace Illusion.Rendering.PathTracing.Vulkan
 
             public bool IsAvailable => VulkanRayTracing.IsAvailable;
 
+            public void Build(CommandBuffer cmd, IReadOnlyList<PathTracingRendererRecord> records, IReadOnlyList<Matrix4x4> transforms)
+            {
+                VulkanRTScene.Clear();
+                for (int i = 0; i < records.Count; i++)
+                {
+                    PathTracingRendererRecord record = records[i];
+                    if (!record.Mesh)
+                        continue;
+                    // The caller's ray queries decide opacity per geometry.
+                    int meshIndex = VulkanRTScene.AddMesh(record.Mesh, record.FirstSubMesh, record.Materials.Count, 0);
+                    if (meshIndex >= 0)
+                        VulkanRTScene.AddInstance(meshIndex, transforms[i], (uint)i, 0xFF);
+                }
+                VulkanRTScene.Build(cmd);
+            }
+
             public void Build(CommandBuffer cmd, PathTracingInstanceTable table, int layerMask)
             {
                 VulkanRTScene.Clear();
