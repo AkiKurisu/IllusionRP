@@ -146,6 +146,7 @@ namespace Illusion.Rendering.Editor
             int compiled = 0;
             const string bytecodeCache = "Library/IllusionRP/NativeModules";
             Directory.CreateDirectory(bytecodeCache);
+            DxcCompiler.Warmup();
             if (vulkan)
             {
                 // External dxc processes: the modules are small now, so they can run side by side.

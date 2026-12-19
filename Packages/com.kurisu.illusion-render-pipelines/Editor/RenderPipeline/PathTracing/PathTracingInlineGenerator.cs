@@ -228,6 +228,7 @@ namespace Illusion.Rendering.Editor
                 return;
             int done = 0;
             var options = new ParallelOptions { MaxDegreeOfParallelism = concurrency };
+            DxcCompiler.Warmup();
             Task task = Task.Run(() => Parallel.ForEach(units, options, DxcCompiler.Create, (unit, _, dxc) =>
             {
                 try
