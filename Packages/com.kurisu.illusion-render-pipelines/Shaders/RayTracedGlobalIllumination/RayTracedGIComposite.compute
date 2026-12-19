@@ -109,6 +109,17 @@ void StoreHistory(uint3 id : SV_DispatchThreadID)
 Texture2D<float4> _RayTracedGIScreenSpaceReflection;
 Texture2D<float4> _RayTracedGISpecularLighting;
 Texture2D<uint2> _RayTracedGIStencil;
+
+// Same channel rule as GetStencilValue in the Core RP library.
+uint StencilValue(uint2 stencil)
+{
+#if defined(SHADER_API_D3D11) || defined(SHADER_API_XBOXONE) || defined(SHADER_API_GAMECORE)
+    return stencil.y;
+#else
+    return stencil.x;
+#endif
+}
+
 Texture2D<float> _RayTracedGIPostDepth;
 uint _RayTracedGIComparePostDepth;
 RWTexture2D<float4> _RayTracedGIReflection;
@@ -125,7 +136,7 @@ void MergeReflection(uint3 id : SV_DispatchThreadID)
     float deviceDepth = _RayTracedGIDepth.Load(int3(id.xy, 0));
     float3 normal = _RayTracedGINormals.Load(int3(id.xy, 0)).xyz;
     bool receiver = deviceDepth != _RayTracedGIFarDepth && dot(normal, normal) > 1e-6
-        && (_RayTracedGIStencil.Load(int3(id.xy, 0)).y & STENCIL_USAGE_IS_SSR) != 0
+        && (StencilValue(_RayTracedGIStencil.Load(int3(id.xy, 0))) & STENCIL_USAGE_IS_SSR) != 0
         && (_RayTracedGIComparePostDepth == 0 || _RayTracedGIPostDepth.Load(int3(id.xy, 0)) == deviceDepth);
     float coverage = receiver ? 1.0 - reflection.a : 0.0;
     _RayTracedGIReflection[id.xy] = float4(reflection.rgb + coverage * _RayTracedGISpecularLighting.Load(int3(id.xy, 0)).rgb,
