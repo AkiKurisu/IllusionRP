@@ -253,7 +253,7 @@ Shader "Universal Render Pipeline/Water"
 
 			// @IllusionRP Start
 			#pragma multi_compile_fragment _ _PRT_GLOBAL_ILLUMINATION
-			#pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
+			#pragma multi_compile_fragment _ _ILLUSION_SCREEN_SPACE_REFLECTION
 			#pragma multi_compile_fragment _ _SCREEN_SPACE_GLOBAL_ILLUMINATION
 			#pragma multi_compile_fragment _ _SHADOW_BIAS_FRAGMENT
 			#pragma multi_compile_fragment _ AREA_SHADOW_MEDIUM AREA_SHADOW_HIGH

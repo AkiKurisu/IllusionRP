@@ -3,8 +3,8 @@
 
 #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/ShaderVariables.hlsl"
 
-#ifndef _SCREEN_SPACE_REFLECTION
-    #define _SCREEN_SPACE_REFLECTION 0
+#ifndef _ILLUSION_SCREEN_SPACE_REFLECTION
+    #define _ILLUSION_SCREEN_SPACE_REFLECTION 0
 #endif
 #define TRANSPARENT_RECEIVE_SSR   (defined(_SURFACE_TYPE_TRANSPARENT) && defined(_TRANSPARENT_WRITE_DEPTH))
 
