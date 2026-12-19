@@ -344,9 +344,9 @@ namespace Illusion.Rendering.Editor
 
             sb.Append("#define PT_INLINE_EVALUATOR_COUNT ").Append(units.Count).Append("u\n");
             bool anyStandard = standard.Any(s => s != null);
+            sb.Append("#include \"").Append(StandardCoverageInclude).Append("\"\n");
             if (anyStandard)
             {
-                sb.Append("#include \"").Append(StandardCoverageInclude).Append("\"\n");
                 sb.Append("static const uint4 g_PathTracingInlineStandardCoverage[PT_INLINE_EVALUATOR_COUNT] =\n{\n");
                 foreach (uint[] s in standard)
                     sb.Append(s == null ? "    uint4(0u, 0u, 0u, 0u),\n" : $"    uint4(0x{s[0]:X}u, {s[1]}u, 0x{s[2]:X}u, {s[3]}u),\n");
@@ -364,9 +364,11 @@ namespace Illusion.Rendering.Editor
                 sb.Append("    g_PathTracingInlineHitContextReady = false;\n");
             sb.Append("}\n");
             sb.Append("bool PathTracingInlineEvaluateAnyHit(uint evaluator, inout IllusionPathPayload payload, AttributeData attributes)\n{\n");
+            sb.Append("    if (evaluator >= PT_INLINE_EVALUATOR_COUNT)\n")
+                .Append("        return PathTracingInlineStandardCoverage(_PathTracingInlineMaterialData.Load4(g_PathTracingInlineMaterialBase - 16u), payload, attributes);\n");
             if (anyStandard)
                 sb.Append("    uint4 standard = g_PathTracingInlineStandardCoverage[min(evaluator, PT_INLINE_EVALUATOR_COUNT - 1u)];\n")
-                    .Append("    if (evaluator < PT_INLINE_EVALUATOR_COUNT && standard.x != 0u)\n        return PathTracingInlineStandardCoverage(standard, payload, attributes);\n");
+                    .Append("    if (standard.x != 0u)\n        return PathTracingInlineStandardCoverage(standard, payload, attributes);\n");
             sb.Append("    switch (evaluator)\n    {\n");
             for (int i = 0; i < units.Count; i++)
                 if (units[i].Unit.HasAnyHit && standard[i] == null)

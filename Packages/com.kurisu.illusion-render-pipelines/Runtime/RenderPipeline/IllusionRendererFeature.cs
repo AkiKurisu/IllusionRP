@@ -321,7 +321,6 @@ namespace Illusion.Rendering
 
         public override void Create()
         {
-            // Try to release resources before creating render passes. Required in editor.
             Release();
 
             if (!_renderPipelineResources)
@@ -892,6 +891,11 @@ namespace Illusion.Rendering
             disposable = null;
         }
 
+#if UNITY_EDITOR
+        // URP can initialize a feature without constructing a renderer to dispose it.
+        private void OnDisable() => Release();
+#endif
+
         private void Release()
         {
             SafeDispose(ref _mainLightCasterScope);
@@ -907,6 +911,7 @@ namespace Illusion.Rendering
             SafeDispose(ref _contactShadowsPass);
             SafeDispose(ref _areaLightsPass);
             SafeDispose(ref _weightedBlendedOitPass);
+            SafeDispose(ref _transparentDepthOnlyPass);
             SafeDispose(ref _transparentCopyPreDepthPass);
             SafeDispose(ref _transparentCopyPostDepthPass);
             SafeDispose(ref _screenSpaceReflectionPass);
@@ -939,9 +944,6 @@ namespace Illusion.Rendering
             SafeDispose(ref _motionVectorsDebugPass);
             SafeDispose(ref _exposureDebugPass);
 #endif
-
-            // Need call it in URP manually
-            ConstantBuffer.ReleaseAll();
         }
 
         protected override void Dispose(bool disposing)

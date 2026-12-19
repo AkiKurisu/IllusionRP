@@ -5,6 +5,22 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [1.4.6] - 2026-12-19
+
+### Added
+
+- Support runtime inline ray tracing material evaluators with standard coverage descriptors and a pre-initialized BRDF overload for custom Lit lighting.
+
+### Changed
+
+- Update the native D3D12 graphics host for shared raster override observation and immutable pipeline library lifetimes.
+
+### Fixed
+
+- Clear the inline ray tracing resource table after GPU completion on scene unload, application exit, Play Mode transitions and script reload, and skip RTGI on Editor transition cameras while suspended.
+- Defer opacity micromap bake-input and index buffer disposal until the native backend releases them past the governing GPU frame fence, and flush detaches when leaving Play Mode.
+- Fix renderer feature pass cleanup in the Editor without releasing URP's global constant buffers, and bind DLSS Neural Rendering textures safely in single-threaded rendering mode.
+
 ## [1.4.5] - 2026-12-05
 
 ### Added

@@ -156,6 +156,9 @@ namespace Illusion.Rendering
 
         private static bool IsPathTracingCamera(Camera camera)
         {
+#if UNITY_EDITOR
+            if (PathTracingInlineResources.Suspended) return false;
+#endif
             if (camera.cameraType == CameraType.SceneView)
                 return true;
             if (camera.cameraType != CameraType.Game)

@@ -3,9 +3,13 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 
 namespace Illusion.Rendering.PathTracing
 {
+#if UNITY_EDITOR
+    [UnityEditor.InitializeOnLoad]
+#endif
     internal static class PathTracingInlineResources
     {
         public const int DefaultTextureCount = 6;
@@ -29,7 +33,6 @@ namespace Illusion.Rendering.PathTracing
         }
 
         private static IPathTracingInlineResourceTable s_Table;
-        private static bool s_Created;
         private static readonly Stack<int> s_Free = new();
         private static readonly List<int> s_Released = new();
         private static readonly Queue<(int[] Slots, GraphicsFence Fence)> s_Pending = new();
@@ -44,10 +47,55 @@ namespace Illusion.Rendering.PathTracing
 
         public static int Generation { get; private set; }
 
-#if UNITY_EDITOR
+        internal static event Action TableReleased;
+
         static PathTracingInlineResources()
         {
-            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += () => s_Table?.Dispose();
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
+            Application.quitting += ReleaseTable;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += Suspend;
+#endif
+        }
+
+        private static void OnSceneUnloaded(Scene scene) => ReleaseTable();
+
+        private static void ReleaseTable()
+        {
+            RenderPipelineManager.endContextRendering -= Reclaim;
+            if (s_Table == null)
+                return;
+
+            s_Table.Dispose();
+            s_Table = null;
+            s_Capacity = s_NextSlot = s_PendingSlots = 0;
+            s_OverflowReported = false;
+            s_Pending.Clear();
+            s_Released.Clear();
+            s_Free.Clear();
+            s_Textures.Clear();
+            s_SlotTextures.Clear();
+            s_Meshes.Clear();
+            s_Changed.Clear();
+            TableReleased?.Invoke();
+        }
+
+#if UNITY_EDITOR
+        internal static bool Suspended { get; private set; }
+
+        private static void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
+        {
+            if (state is UnityEditor.PlayModeStateChange.ExitingPlayMode or UnityEditor.PlayModeStateChange.ExitingEditMode)
+                Suspend();
+            else if (s_Table == null)
+                Suspended = false;
+        }
+
+        private static void Suspend()
+        {
+            Suspended = true;
+            ReleaseTable();
         }
 #endif
 
@@ -55,6 +103,10 @@ namespace Illusion.Rendering.PathTracing
         {
             get
             {
+#if UNITY_EDITOR
+                if (Suspended)
+                    return false;
+#endif
                 EnsureCreated();
                 return s_Capacity > 0;
             }
@@ -62,13 +114,12 @@ namespace Illusion.Rendering.PathTracing
 
         private static void EnsureCreated()
         {
-            if (s_Created)
+            if (s_Table != null)
                 return;
             s_Table = PathTracingInlineBackend.Create();
             if (s_Table == null)
                 return;
-            s_Created = true;
-            s_Capacity = s_Table?.Capacity ?? 0;
+            s_Capacity = s_Table.Capacity;
             if (s_Capacity <= DefaultTextureCount)
             {
                 s_Capacity = 0;
@@ -164,7 +215,7 @@ namespace Illusion.Rendering.PathTracing
         public static bool TryGetTextureContent(int slot, out int content)
         {
             content = slot;
-            if (slot < DefaultTextureCount)
+            if ((uint)slot < DefaultTextureCount)
                 return true;
             if (!s_SlotTextures.TryGetValue(slot, out int id) || !s_Textures.TryGetValue(id, out TextureEntry entry) || !entry.Texture ||
                 entry.Texture is RenderTexture)
@@ -269,7 +320,11 @@ namespace Illusion.Rendering.PathTracing
 
         private static void Release(int slot, int frame)
         {
-            if (slot < DefaultTextureCount)
+#if UNITY_EDITOR
+            if (Suspended)
+                return;
+#endif
+            if (s_Table == null || slot < DefaultTextureCount)
                 return;
             if (s_PendingSlots++ == 0)
                 RenderPipelineManager.endContextRendering += Reclaim;

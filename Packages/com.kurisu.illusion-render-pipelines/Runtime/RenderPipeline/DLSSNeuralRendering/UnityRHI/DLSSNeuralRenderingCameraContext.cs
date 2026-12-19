@@ -52,6 +52,7 @@ namespace Illusion.Rendering.UnityRHI
         internal RTHandle DepthHandle { get; private set; }
         internal RTHandle OutputHandle { get; private set; }
 
+        private readonly DlssNrDispatchDesc _dispatch;
         private DlssNrContext _neuralRenderingContext;
         private CommandList _commandList;
         private int _lastFrame = int.MinValue;
@@ -61,7 +62,6 @@ namespace Illusion.Rendering.UnityRHI
         private Matrix4x4 _lastProjection;
         private bool _hasHistory;
         private bool _disposed;
-        private bool _renderTargetsBound;
 
         internal DLSSNeuralRenderingCameraContext(int width, int height, string cameraName)
         {
@@ -69,6 +69,14 @@ namespace Illusion.Rendering.UnityRHI
             if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
             Width = width;
             Height = height;
+            _dispatch = new DlssNrDispatchDesc
+            {
+                InputWidth = width,
+                InputHeight = height,
+                OutputWidth = width,
+                OutputHeight = height,
+                DepthInverted = SystemInfo.usesReversedZBuffer,
+            };
 
             try
             {
@@ -85,6 +93,16 @@ namespace Illusion.Rendering.UnityRHI
                 MotionHandle = RTHandles.Alloc(MotionRt);
                 DepthHandle = RTHandles.Alloc(DepthRt);
                 OutputHandle = RTHandles.Alloc(OutputRt);
+
+                // D3D12 cannot resolve custom blit destinations in Unity's simulated single-threaded mode.
+                if (SystemInfo.renderingThreadingMode == RenderingThreadingMode.SingleThreaded)
+                {
+                    _dispatch.Color = Wrap(ColorRt, Format.RGBA16_FLOAT, ResourceStates.ShaderResource);
+                    _dispatch.Output = Wrap(OutputRt, Format.RGBA16_FLOAT, ResourceStates.UnorderedAccess);
+                    _dispatch.MotionVectors = Wrap(MotionRt, Format.RG16_FLOAT, ResourceStates.ShaderResource);
+                    _dispatch.Depth = Wrap(DepthRt, Format.R32_FLOAT, ResourceStates.ShaderResource);
+                }
+                NeedsRenderTargetBinding = _dispatch.Color == null;
 
                 _neuralRenderingContext = new DlssNrContext();
                 _commandList = new CommandList(8);
@@ -119,13 +137,13 @@ namespace Illusion.Rendering.UnityRHI
 
         internal void ResetHistory() => _hasHistory = false;
 
-        internal bool NeedsRenderTargetBinding => !_renderTargetsBound;
+        internal bool NeedsRenderTargetBinding { get; private set; }
 
         internal void BindRenderTargets(CommandBuffer commandBuffer, RenderTargetIdentifier color,
             RenderTargetIdentifier output, RenderTargetIdentifier motion, RenderTargetIdentifier depth)
         {
             _neuralRenderingContext.BindRenderTargets(commandBuffer, color, output, motion, depth);
-            _renderTargetsBound = true;
+            NeedsRenderTargetBinding = false;
         }
 
         internal void Record(CommandBuffer commandBuffer, in DispatchParameters parameters)
@@ -136,26 +154,21 @@ namespace Illusion.Rendering.UnityRHI
             try
             {
                 _commandList.BeginMarker("URP.DLSSNeuralRendering");
-                _neuralRenderingContext.RecordWithBoundRenderTargets(_commandList, new DlssNrDispatchDesc
-                {
-                    InputWidth = Width,
-                    InputHeight = Height,
-                    OutputWidth = Width,
-                    OutputHeight = Height,
-                    MotionVectorScaleX = parameters.MotionScaleX,
-                    MotionVectorScaleY = parameters.MotionScaleY,
-                    Intensity = parameters.Intensity,
-                    LocalToneStrength = parameters.LocalToneStrength,
-                    LocalStructureStrength = parameters.LocalStructureStrength,
-                    SkinStructureStrength = parameters.SkinStructureStrength,
-                    DepthInverted = SystemInfo.usesReversedZBuffer,
-                    Reset = parameters.Reset,
-                    UseAutoMask = parameters.UseAutoMask,
-                    UiCorrection = parameters.UiCorrection,
-                    Upscaling = false,
-                    Preset = (global::UnityRhi.DlssNrPreset)parameters.Preset,
-                    Style = (global::UnityRhi.DlssNrStyle)parameters.Style,
-                });
+                _dispatch.MotionVectorScaleX = parameters.MotionScaleX;
+                _dispatch.MotionVectorScaleY = parameters.MotionScaleY;
+                _dispatch.Intensity = parameters.Intensity;
+                _dispatch.LocalToneStrength = parameters.LocalToneStrength;
+                _dispatch.LocalStructureStrength = parameters.LocalStructureStrength;
+                _dispatch.SkinStructureStrength = parameters.SkinStructureStrength;
+                _dispatch.Reset = parameters.Reset;
+                _dispatch.UseAutoMask = parameters.UseAutoMask;
+                _dispatch.UiCorrection = parameters.UiCorrection;
+                _dispatch.Preset = (global::UnityRhi.DlssNrPreset)parameters.Preset;
+                _dispatch.Style = (global::UnityRhi.DlssNrStyle)parameters.Style;
+                if (_dispatch.Color != null)
+                    _neuralRenderingContext.Record(_commandList, _dispatch);
+                else
+                    _neuralRenderingContext.RecordWithBoundRenderTargets(_commandList, _dispatch);
                 _commandList.EndMarker();
                 _commandList.Close();
                 _commandList.SubmitAndForget(commandBuffer);
@@ -170,7 +183,7 @@ namespace Illusion.Rendering.UnityRHI
             }
         }
 
-        /// <summary>Releases the camera's resources; the caller first waits for the GPU to go idle.</summary>
+        // The caller must wait for GPU completion before releasing the camera context.
         public void Dispose()
         {
             if (_disposed) return;
@@ -179,6 +192,10 @@ namespace Illusion.Rendering.UnityRHI
             _commandList = null;
             _neuralRenderingContext?.Dispose();
             _neuralRenderingContext = null;
+            _dispatch.Depth?.Dispose();
+            _dispatch.MotionVectors?.Dispose();
+            _dispatch.Output?.Dispose();
+            _dispatch.Color?.Dispose();
             Device.Instance.RunGarbageCollection();
             OutputHandle?.Release(); OutputHandle = null;
             DepthHandle?.Release(); DepthHandle = null;
@@ -213,6 +230,21 @@ namespace Illusion.Rendering.UnityRHI
             if (!rt.Create())
                 throw new InvalidOperationException($"Could not create '{name}'.");
             return rt;
+        }
+
+        private static global::UnityRhi.Texture Wrap(RenderTexture texture, Format format, ResourceStates state)
+        {
+            return Device.Instance.CreateTextureFromNativeResource(texture.GetNativeTexturePtr(), new TextureDesc
+            {
+                Width = (uint)texture.width,
+                Height = (uint)texture.height,
+                Format = format,
+                IsRenderTarget = true,
+                IsUAV = true,
+                InitialState = state,
+                KeepInitialState = true,
+                DebugName = texture.name,
+            });
         }
 
         private static bool ProjectionChanged(in Matrix4x4 a, in Matrix4x4 b)

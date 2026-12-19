@@ -20,6 +20,8 @@ namespace Illusion.Rendering.PathTracing
         void Detach(ulong indexAddress, uint indexCount);
 
         void Issue(CommandBuffer cmd);
+
+        void Drain();
     }
 
     internal static class PathTracingOpacityMicromapBackend
@@ -57,6 +59,8 @@ namespace Illusion.Rendering.PathTracing
             public PathTracingInlineScene Owner;
             public uint Triangles;
             public IntPtr Array;
+            public GraphicsBuffer Data;
+            public GraphicsBuffer Descs;
             public GraphicsBuffer Indices;
             public readonly HashSet<MeshRenderer> Renderers = new();
         }
@@ -79,15 +83,36 @@ namespace Illusion.Rendering.PathTracing
         private readonly List<Use> _uses = new();
         private readonly List<Micromap> _pending = new();
         private readonly List<(int Mesh, int SubMesh)> _released = new();
-        private readonly List<GraphicsBuffer> _bakeInputs = new();
+        private readonly List<Micromap> _builtThisFrame = new();
+        private readonly Queue<(Micromap[] Items, int Frame)> _buildAwaitingFrame = new();
+        private readonly Queue<(Micromap[] Items, GraphicsFence Fence)> _buildAwaitingGpu = new();
+        private readonly List<Micromap> _buildAwaitingDropIssue = new();
+        private readonly Queue<(Micromap[] Items, GraphicsFence Fence)> _buildAwaitingDropFence = new();
+        private readonly List<GraphicsBuffer> _releaseAwaitingIssue = new();
+        private readonly Queue<(GraphicsBuffer[] Buffers, int Frame)> _releaseAwaitingFrame = new();
+        private readonly Queue<(GraphicsBuffer[] Buffers, GraphicsFence Fence)> _releaseAwaitingGpu = new();
+        private readonly List<GraphicsBuffer> _dropAwaitingIssue = new();
+        private readonly Queue<(GraphicsBuffer[] Buffers, GraphicsFence Fence)> _dropAwaitingFence = new();
         private readonly HashSet<MeshRenderer> _moved = new();
         private IPathTracingOpacityMicromapBackend _backend;
         private bool _backendResolved;
+        private bool _needsIssue;
+        private bool _reclaiming;
 
-#if UNITY_EDITOR
         private PathTracingOpacityMicromaps()
         {
+            Application.quitting += Dispose;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += Dispose;
+#endif
+        }
+
+#if UNITY_EDITOR
+        private void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
+        {
+            if (state == UnityEditor.PlayModeStateChange.ExitingPlayMode)
+                Dispose();
         }
 #endif
 
@@ -231,10 +256,6 @@ namespace Illusion.Rendering.PathTracing
 
         public void Record(CommandBuffer cmd, ComputeShader bake, PathTracingInlineScene scene)
         {
-            // Inputs of earlier bakes are no longer read once a later frame records.
-            foreach (GraphicsBuffer buffer in _bakeInputs)
-                buffer.Dispose();
-            _bakeInputs.Clear();
             if (Backend == null || !bake || !_pending.Exists(m => m.Owner == scene))
                 return;
             int kernel = bake.FindKernel("BakeOpacityMicromaps");
@@ -261,12 +282,23 @@ namespace Illusion.Rendering.PathTracing
                 cmd.DispatchCompute(bake, kernel, groupsX, (groups + groupsX - 1) / groupsX, 1);
                 micromap.Array = Backend.CreateArray(data.GetNativeBufferPtr(), descs.GetNativeBufferPtr(), micromap.Triangles, Level, FourState);
                 if (micromap.Array != IntPtr.Zero)
+                {
                     Backend.Attach(micromap.IndexAddress, micromap.IndexCount, micromap.Array, micromap.Indices.GetNativeBufferPtr());
-                _bakeInputs.Add(data);
-                _bakeInputs.Add(descs);
+                    micromap.Data = data;
+                    micromap.Descs = descs;
+                    _builtThisFrame.Add(micromap);
+                }
+                else
+                {
+                    _dropAwaitingIssue.Add(data);
+                    _dropAwaitingIssue.Add(descs);
+                    _dropAwaitingIssue.Add(micromap.Indices);
+                    micromap.Indices = null;
+                }
             }
             _pending.RemoveAll(m => m.Owner == scene);
             Backend.Issue(cmd);
+            EnsureReclaim();
         }
 
         public void Forget(PathTracingInlineScene scene)
@@ -284,13 +316,21 @@ namespace Illusion.Rendering.PathTracing
                 }
             }
             _pending.RemoveAll(m => m.Owner == scene);
+            foreach (Micromap micromap in _micromaps.Values)
+                if (micromap.Owner == scene)
+                    micromap.TextureSlot = -1;
         }
 
         // Structures already built with the micromap keep referencing it.
         private void Lose(Micromap micromap)
         {
             micromap.Lost = true;
-            Backend?.Detach(micromap.IndexAddress, micromap.IndexCount);
+            if (Backend != null)
+            {
+                Backend.Detach(micromap.IndexAddress, micromap.IndexCount);
+                _needsIssue = true;
+                EnsureReclaim();
+            }
             micromap.Renderers.RemoveWhere(renderer => !renderer);
             foreach (MeshRenderer renderer in micromap.Renderers)
                 WithoutMicromaps(renderer);
@@ -310,16 +350,133 @@ namespace Illusion.Rendering.PathTracing
 
         private void Release(Micromap micromap)
         {
-            if (micromap.Array != IntPtr.Zero)
+            if (micromap.Array == IntPtr.Zero)
+                return;
+
+            if (!micromap.Lost)
+                Backend.Detach(micromap.IndexAddress, micromap.IndexCount);
+            Backend.ReleaseArray(micromap.Array);
+            micromap.Array = IntPtr.Zero;
+            if (micromap.Data != null)
             {
-                if (!micromap.Lost)
-                    Backend?.Detach(micromap.IndexAddress, micromap.IndexCount);
-                Backend?.ReleaseArray(micromap.Array);
-                micromap.Array = IntPtr.Zero;
+                _releaseAwaitingIssue.Add(micromap.Data);
+                _releaseAwaitingIssue.Add(micromap.Descs);
+                micromap.Data = null;
+                micromap.Descs = null;
             }
-            micromap.Indices?.Dispose();
+            _dropAwaitingIssue.Add(micromap.Indices);
             micromap.Indices = null;
+            _needsIssue = true;
+            EnsureReclaim();
         }
+
+        private void EnsureReclaim()
+        {
+            if (_reclaiming)
+                return;
+            _reclaiming = true;
+            RenderPipelineManager.endContextRendering += Reclaim;
+        }
+
+        private static GraphicsFence CreateFence() =>
+            Graphics.CreateGraphicsFence(GraphicsFenceType.AsyncQueueSynchronisation, SynchronisationStageFlags.AllGPUOperations);
+
+        private static void DisposeBuffers(GraphicsBuffer[] buffers)
+        {
+            foreach (GraphicsBuffer buffer in buffers)
+                buffer.Dispose();
+        }
+
+        private static void DisposeInputs(Micromap[] items)
+        {
+            foreach (Micromap item in items)
+            {
+                item.Data?.Dispose();
+                item.Descs?.Dispose();
+                item.Data = null;
+                item.Descs = null;
+            }
+        }
+
+        private void IssueBackendEvent()
+        {
+            var cmd = new CommandBuffer { name = "PathTracing.OpacityMicromaps" };
+            try
+            {
+                Backend.Issue(cmd);
+                Graphics.ExecuteCommandBuffer(cmd);
+            }
+            finally
+            {
+                cmd.Release();
+            }
+            _needsIssue = false;
+        }
+
+        // The native backend releases Unity buffer references only when its plugin event runs after the frame fence passes.
+        private void Reclaim(ScriptableRenderContext context, List<Camera> cameras)
+        {
+            if (Backend == null)
+                return;
+            int frame = Time.renderedFrameCount;
+            while (_dropAwaitingFence.Count > 0 && _dropAwaitingFence.Peek().Fence.passed)
+                DisposeBuffers(_dropAwaitingFence.Dequeue().Buffers);
+            while (_buildAwaitingDropFence.Count > 0 && _buildAwaitingDropFence.Peek().Fence.passed)
+                DisposeInputs(_buildAwaitingDropFence.Dequeue().Items);
+            while (_buildAwaitingGpu.Count > 0 && _buildAwaitingGpu.Peek().Fence.passed)
+            {
+                _buildAwaitingDropIssue.AddRange(_buildAwaitingGpu.Dequeue().Items);
+                _needsIssue = true;
+            }
+            while (_releaseAwaitingGpu.Count > 0 && _releaseAwaitingGpu.Peek().Fence.passed)
+            {
+                _dropAwaitingIssue.AddRange(_releaseAwaitingGpu.Dequeue().Buffers);
+                _needsIssue = true;
+            }
+            while (_buildAwaitingFrame.Count > 0 && _buildAwaitingFrame.Peek().Frame != frame)
+                _buildAwaitingGpu.Enqueue((_buildAwaitingFrame.Dequeue().Items, CreateFence()));
+            while (_releaseAwaitingFrame.Count > 0 && _releaseAwaitingFrame.Peek().Frame != frame)
+                _releaseAwaitingGpu.Enqueue((_releaseAwaitingFrame.Dequeue().Buffers, CreateFence()));
+            if (_builtThisFrame.Count > 0)
+            {
+                _buildAwaitingFrame.Enqueue((_builtThisFrame.ToArray(), frame));
+                _builtThisFrame.Clear();
+            }
+            if (_needsIssue || _releaseAwaitingIssue.Count > 0 || _dropAwaitingIssue.Count > 0 || _buildAwaitingDropIssue.Count > 0)
+            {
+                IssueBackendEvent();
+                if (_releaseAwaitingIssue.Count > 0)
+                {
+                    _releaseAwaitingFrame.Enqueue((_releaseAwaitingIssue.ToArray(), frame));
+                    _releaseAwaitingIssue.Clear();
+                }
+                if (_dropAwaitingIssue.Count > 0 || _buildAwaitingDropIssue.Count > 0)
+                {
+                    GraphicsFence fence = CreateFence();
+                    if (_dropAwaitingIssue.Count > 0)
+                    {
+                        _dropAwaitingFence.Enqueue((_dropAwaitingIssue.ToArray(), fence));
+                        _dropAwaitingIssue.Clear();
+                    }
+                    if (_buildAwaitingDropIssue.Count > 0)
+                    {
+                        _buildAwaitingDropFence.Enqueue((_buildAwaitingDropIssue.ToArray(), fence));
+                        _buildAwaitingDropIssue.Clear();
+                    }
+                }
+            }
+            if (!HasPendingWork)
+            {
+                _reclaiming = false;
+                RenderPipelineManager.endContextRendering -= Reclaim;
+            }
+        }
+
+        private bool HasPendingWork =>
+            _needsIssue || _builtThisFrame.Count > 0 || _buildAwaitingFrame.Count > 0 || _buildAwaitingGpu.Count > 0 ||
+            _buildAwaitingDropIssue.Count > 0 || _buildAwaitingDropFence.Count > 0 || _releaseAwaitingIssue.Count > 0 ||
+            _releaseAwaitingFrame.Count > 0 || _releaseAwaitingGpu.Count > 0 || _dropAwaitingIssue.Count > 0 ||
+            _dropAwaitingFence.Count > 0;
 
         public void Dispose()
         {
@@ -330,9 +487,31 @@ namespace Illusion.Rendering.PathTracing
             _uses.Clear();
             _pending.Clear();
             _moved.Clear();
-            foreach (GraphicsBuffer buffer in _bakeInputs)
-                buffer.Dispose();
-            _bakeInputs.Clear();
+            if (!HasPendingWork)
+                return;
+
+            if (_needsIssue)
+                IssueBackendEvent();
+            Backend.Drain();
+            _reclaiming = false;
+            RenderPipelineManager.endContextRendering -= Reclaim;
+
+            // The build queues only track micromaps. Their remaining buffers now belong to the release queues.
+            _builtThisFrame.Clear();
+            _buildAwaitingFrame.Clear();
+            _buildAwaitingGpu.Clear();
+            _buildAwaitingDropIssue.Clear();
+            _buildAwaitingDropFence.Clear();
+            DisposeBuffers(_releaseAwaitingIssue.ToArray());
+            _releaseAwaitingIssue.Clear();
+            while (_releaseAwaitingFrame.Count > 0)
+                DisposeBuffers(_releaseAwaitingFrame.Dequeue().Buffers);
+            while (_releaseAwaitingGpu.Count > 0)
+                DisposeBuffers(_releaseAwaitingGpu.Dequeue().Buffers);
+            DisposeBuffers(_dropAwaitingIssue.ToArray());
+            _dropAwaitingIssue.Clear();
+            while (_dropAwaitingFence.Count > 0)
+                DisposeBuffers(_dropAwaitingFence.Dequeue().Buffers);
         }
 
         private static class ShaderIDs

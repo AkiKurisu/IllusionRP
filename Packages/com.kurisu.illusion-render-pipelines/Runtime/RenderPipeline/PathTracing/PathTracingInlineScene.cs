@@ -56,6 +56,7 @@ namespace Illusion.Rendering.PathTracing
         private readonly List<GraphicsBuffer> _deformedSources = new();
         private PathTracingInlineRegistry _registry;
         private string _modulesHash;
+        private int _moduleRevision;
 
         public int UncoveredInstances { get; private set; }
 
@@ -72,11 +73,15 @@ namespace Illusion.Rendering.PathTracing
                 return;
             PathTracingInlineResources.BeginFrame(frame);
             _micromaps.CheckCoverageTextures();
-            if (_version != instances.Version || _generation != PathTracingInlineResources.Generation || _registry != registry || _modulesHash != registry.ModulesHash)
+            if (_version != instances.Version || _moduleRevision != PathTracingRuntimeMaterials.Revision
+                || _generation != PathTracingInlineResources.Generation || _registry != registry || _modulesHash != registry.ModulesHash)
             {
+                if (_registry is null)
+                    PathTracingInlineResources.TableReleased += Dispose;
                 _version = instances.Version;
                 _registry = registry;
                 _modulesHash = registry.ModulesHash;
+                _moduleRevision = PathTracingRuntimeMaterials.Revision;
                 _micromaps.BeginRebuild();
                 Rebuild(instances, registry, frame);
                 _micromaps.EndRebuild();
@@ -180,6 +185,8 @@ namespace Illusion.Rendering.PathTracing
                 deforming.Deformed = false;
                 if (deforming.Ensure(records[i].Mesh, frame))
                     _deforming.Add(deforming);
+                else
+                    deforming.Release(frame);
             }
 
             foreach (DeformingRenderer deforming in _previousDeforming.Values)
@@ -245,10 +252,12 @@ namespace Illusion.Rendering.PathTracing
                         blockKey = _slotBlock.isEmpty ? record.InstanceId : record.InstanceId * 31 + slot + 1;
                     }
                     geometry.Evaluator = (uint)evaluator;
-                    geometry.MaterialData = MaterialRecord(registry.Evaluators[evaluator], evaluator, material, block, blockKey, frame);
+                    var layout = evaluator < registry.Evaluators.Length ? registry.Evaluators[evaluator]
+                        : PathTracingRuntimeMaterials.Modules[evaluator - registry.Evaluators.Length].Layout;
+                    geometry.MaterialData = MaterialRecord(layout, evaluator, material, block, blockKey, frame);
                     EvaluatedGeometries++;
                     if (renderer is MeshRenderer meshRenderer)
-                        _micromaps.Collect(this, meshRenderer, mesh, slot, _geometries.Count, registry.Evaluators[evaluator].StandardCoverage, geometry.MaterialData, _materialData);
+                        _micromaps.Collect(this, meshRenderer, mesh, slot, _geometries.Count, layout.HasAnyHit ? layout.StandardCoverage : Array.Empty<uint>(), geometry.MaterialData, _materialData);
                 }
                 _geometries.Add(geometry);
             }
@@ -338,6 +347,8 @@ namespace Illusion.Rendering.PathTracing
             if (_materialRecords.TryGetValue(key, out uint offset))
                 return offset;
 
+            if (evaluatorIndex >= _registry.Evaluators.Length)
+                _materialData.AddRange(evaluator.StandardCoverage);
             offset = (uint)_materialData.Count * 4u;
             _materialRecords.Add(key, offset);
             int words = (evaluator.RecordSize + 3) / 4;
@@ -511,6 +522,9 @@ namespace Illusion.Rendering.PathTracing
 
         public void Dispose()
         {
+            PathTracingInlineResources.TableReleased -= Dispose;
+            _registry = null;
+            _deformFrame = -1;
             _micromaps.Forget(this);
             int frame = PathTracingFrame.Index;
             foreach (int texture in _textures)
