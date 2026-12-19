@@ -1216,10 +1216,9 @@ namespace Illusion.Rendering
 
         internal void RetireOffscreenContext(EntityId cameraId)
         {
-            // Without async compute (Vulkan) fences can't be polled; the context then expires after ContextReleaseFrames.
-            if (SystemInfo.supportsAsyncCompute && _contexts.TryGetValue(cameraId, out var context) && !context.RetirementFence.HasValue)
-                context.RetirementFence = Graphics.CreateGraphicsFence(GraphicsFenceType.AsyncQueueSynchronisation,
-                    SynchronisationStageFlags.AllGPUOperations);
+            // Without a fence or a backend signal the context expires after ContextReleaseFrames instead.
+            if (PathTracingGpuSync.IsExact && _contexts.TryGetValue(cameraId, out var context) && !context.Retirement.HasValue)
+                context.Retirement = PathTracingGpuSync.Mark();
         }
 
         // Without this frame's GI, lighting falls back to probes and a capture cannot complete.
@@ -1234,14 +1233,14 @@ namespace Illusion.Rendering
             _expired.Clear();
             foreach (var pair in _contexts)
             {
-                var fence = pair.Value.RetirementFence;
-                if (fence.HasValue ? fence.Value.passed : PathTracingFrame.Index - pair.Value.LastUsedFrame > ContextReleaseFrames)
+                var retirement = pair.Value.Retirement;
+                if (retirement.HasValue ? retirement.Value.Passed : PathTracingFrame.Index - pair.Value.LastUsedFrame > ContextReleaseFrames)
                     _expired.Add(pair.Key);
             }
             foreach (EntityId id in _expired)
             {
                 var context = _contexts[id];
-                _denoiser?.Release(id, gpuCompleted: context.RetirementFence.HasValue);
+                _denoiser?.Release(id, gpuCompleted: context.Retirement.HasValue);
                 context.Dispose();
                 _contexts.Remove(id);
             }

@@ -27,6 +27,7 @@ namespace Illusion.Rendering.PathTracing.Vulkan
             PathTracingInlineBackend.Register(() => VulkanRayTracing.IsAvailable ? new Table() : null);
             PathTracingInlineDispatchBackend.Register(program => new Dispatch(program));
             PathTracingScene.ExternalBuilder = new SceneBuilder();
+            PathTracingGpuSync.Backend = new Sync();
             PathTracingRayReconstructionLoader.Register(() => new VulkanPathTracingRayReconstruction());
             PathTracingOpacityMicromapBackend.Register(() => new VulkanPathTracingOpacityMicromaps());
         }
@@ -39,6 +40,13 @@ namespace Illusion.Rendering.PathTracing.Vulkan
             public void Clear(int slot) => VulkanRayTracing.ClearTableSlot(slot);
             public void Retire(int slot) => VulkanRayTracing.RetireTableSlot(slot);
             public void Dispose() { }
+        }
+
+        // Unity reports no pollable fence on Vulkan; the plugin goes by the device's safe frame number instead.
+        private sealed class Sync : IPathTracingGpuSyncBackend
+        {
+            public ulong Mark() => VulkanRayTracing.IsAvailable ? VulkanRayTracing.SyncMark() : 0;
+            public bool? Passed(ulong mark) => mark != 0 ? VulkanRayTracing.SyncPassed(mark) : null;
         }
 
         private sealed class Dispatch : IPathTracingInlineSizedDispatch
@@ -117,7 +125,10 @@ namespace Illusion.Rendering.PathTracing.Vulkan
                         if (!material || material.renderQueue < (int)RenderQueue.AlphaTest)
                             opaque |= 1ul << s;
                     }
-                    int meshIndex = VulkanRTScene.AddMesh(mesh, firstSubMesh, subMeshes, opaque);
+                    // Dynamic Geometry means the mesh is rewritten at runtime: its BLAS is rebuilt every frame.
+                    uint version = renderer.rayTracingMode == UnityEngine.Experimental.Rendering.RayTracingMode.DynamicGeometry
+                        ? (uint)Time.frameCount : 0u;
+                    int meshIndex = VulkanRTScene.AddMesh(mesh, firstSubMesh, subMeshes, opaque, version);
                     if (meshIndex < 0)
                         continue;
                     uint mask = renderer.shadowCastingMode switch
