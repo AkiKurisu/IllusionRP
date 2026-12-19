@@ -215,7 +215,7 @@ namespace Illusion.Rendering.PathTracing
         public static bool TryGetTextureContent(int slot, out int content)
         {
             content = slot;
-            if (slot < DefaultTextureCount)
+            if ((uint)slot < DefaultTextureCount)
                 return true;
             if (!s_SlotTextures.TryGetValue(slot, out int id) || !s_Textures.TryGetValue(id, out TextureEntry entry) || !entry.Texture ||
                 entry.Texture is RenderTexture)
