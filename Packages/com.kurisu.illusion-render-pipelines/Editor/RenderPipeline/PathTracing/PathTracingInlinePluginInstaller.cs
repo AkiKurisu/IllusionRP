@@ -71,7 +71,16 @@ namespace Illusion.Rendering.Editor
                 if (installedExists)
                 {
                     // Windows can rename a loaded DLL but not overwrite it. Keep the mapped image in Unity's Temp until exit.
-                    File.Replace(staged, installed, FileUtil.GetUniqueTempPathInProject());
+                    string backup = FileUtil.GetUniqueTempPathInProject();
+                    try
+                    {
+                        File.Replace(staged, installed, backup);
+                    }
+                    catch (IOException) when (!File.Exists(installed) && File.Exists(backup))
+                    {
+                        File.Move(backup, installed);
+                        throw;
+                    }
                 }
                 else
                     File.Move(staged, installed);
