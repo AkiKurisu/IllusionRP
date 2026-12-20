@@ -19,13 +19,13 @@ namespace Illusion.Rendering.PRTGI
         private readonly List<PRTShadowFaceGpu> _faces = new();
         private readonly GraphicsBuffer _lights, _shadowFaces;
         private readonly int _surfelCount;
-        private readonly uint[] _cacheLightIds;
+        private readonly EntityId[] _cacheLightIds;
         internal bool CollectStats { get; set; }
         internal bool FragmentShadowBias { get; set; }
         internal uint PreviewCacheOffset { get; private set; }
         internal uint PreviewVisibilityEpoch { get; private set; }
         internal string PreviewLightName { get; private set; }
-        internal int PreviewLightId { get; private set; }
+        internal EntityId PreviewLightId { get; private set; }
         internal GraphicsBuffer StatsBuffer { get; }
         internal GraphicsBuffer ShadowCacheBuffer { get; }
         internal PRTRelightLightingSnapshot Active { get; private set; }
@@ -61,8 +61,8 @@ namespace Illusion.Rendering.PRTGI
             _shadowFaces = Allocate(snapshot.Lights.Length * 6, PRTShadowFaceGpu.Stride, "existing shadow faces");
             ShadowCacheBuffer = Allocate(ShadowCount(snapshot) * surfels, PRTWorldShadowCacheEntry.Stride, "shadow cache");
             StatsBuffer = Allocate(PRTProbeVolume.ShadowCacheStats.CounterCount, 4, "stats");
-            var ids = new List<uint>();
-            foreach (var light in snapshot.Lights) if (light.CastsShadows) ids.Add(light.Gpu.LightId);
+            var ids = new List<EntityId>();
+            foreach (var light in snapshot.Lights) if (light.CastsShadows) ids.Add(light.LightId);
             _cacheLightIds = ids.ToArray();
             Bytes = Estimate(snapshot, surfels);
         }
@@ -74,13 +74,13 @@ namespace Illusion.Rendering.PRTGI
         {
             if (snapshot.Lights.Length != Active.Lights.Length) return false;
             for (int i = 0; i < snapshot.Lights.Length; i++)
-                if (snapshot.Lights[i].Gpu.LightId != Active.Lights[i].Gpu.LightId ||
+                if (snapshot.Lights[i].LightId != Active.Lights[i].LightId ||
                     snapshot.Lights[i].CastsShadows != Active.Lights[i].CastsShadows) return false;
             Active = snapshot;
             return true;
         }
 
-        internal PRTWorldShadowCacheEntry[] RestoreCache(Dictionary<uint, PRTWorldShadowCacheEntry[]> saved)
+        internal PRTWorldShadowCacheEntry[] RestoreCache(Dictionary<EntityId, PRTWorldShadowCacheEntry[]> saved)
         {
             var result = new PRTWorldShadowCacheEntry[ShadowCacheBuffer.count];
             for (int i = 0; i < _cacheLightIds.Length; i++)
@@ -89,9 +89,9 @@ namespace Illusion.Rendering.PRTGI
             return result;
         }
 
-        internal Dictionary<uint, PRTWorldShadowCacheEntry[]> SaveCache(AsyncGPUReadbackRequest request)
+        internal Dictionary<EntityId, PRTWorldShadowCacheEntry[]> SaveCache(AsyncGPUReadbackRequest request)
         {
-            var result = new Dictionary<uint, PRTWorldShadowCacheEntry[]>();
+            var result = new Dictionary<EntityId, PRTWorldShadowCacheEntry[]>();
             var values = request.GetData<PRTWorldShadowCacheEntry>();
             for (int i = 0; i < _cacheLightIds.Length; i++)
             {
@@ -107,7 +107,7 @@ namespace Illusion.Rendering.PRTGI
             _faces.Clear();
             PreviewCacheOffset = uint.MaxValue;
             PreviewLightName = "No shadowed sector light";
-            PreviewLightId = 0;
+            PreviewLightId = EntityId.None;
             var lights = new PRTWorldLightGpu[Mathf.Max(1, Active.Lights.Length)];
             int shadowIndex = 0;
             for (int i = 0; i < Active.Lights.Length; i++)
@@ -124,7 +124,7 @@ namespace Illusion.Rendering.PRTGI
                     {
                         PreviewCacheOffset = light.Gpu.CacheOffset;
                         PreviewVisibilityEpoch = light.Gpu.VisibilityEpoch;
-                        PreviewLightId = unchecked((int)light.Gpu.LightId);
+                        PreviewLightId = light.LightId;
                         PreviewLightName = light.Source.name;
                     }
                 }

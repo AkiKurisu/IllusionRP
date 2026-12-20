@@ -89,9 +89,9 @@ namespace Illusion.Rendering
 
         private readonly PathTracingSampleConstants[] _sampleConstantsData = new PathTracingSampleConstants[1];
 
-        private readonly Dictionary<int, RayTracedGlobalIlluminationContext> _contexts = new();
+        private readonly Dictionary<EntityId, RayTracedGlobalIlluminationContext> _contexts = new();
 
-        private readonly List<int> _expired = new();
+        private readonly List<EntityId> _expired = new();
 
         private readonly ProfilingSampler _traceSampler = new("Ray Traced GI Trace");
 
@@ -395,7 +395,7 @@ namespace Illusion.Rendering
                 capture.RayTracedGI = this;
             // The denoiser wraps the targets, so it lets them go before they are reallocated or released.
             if (context.TargetsChange(width, height, checkerboard, denoise, specular))
-                _denoiser?.Release(camera.GetInstanceID());
+                _denoiser?.Release(camera.GetEntityId());
             context.EnsureTargets(width, height, checkerboard);
             bool radianceCache = volume.mode.value == RayTracedGIMode.Quality && IsQualityModeAvailable();
             context.EnsureRadianceCache(radianceCache);
@@ -835,7 +835,7 @@ namespace Illusion.Rendering
             in RayTracedGIView view, int width, int height)
         {
             var resourceData = frameData.Get<UniversalResourceData>();
-            var stencil = frameData.GetDepthWriteTextureHandle();
+            var stencil = TransparentDepthData.GetOpaqueStencil(frameData);
             if (!stencil.IsValid())
                 return;
             var transparentDepth = frameData.Contains<TransparentDepthData>() ? frameData.Get<TransparentDepthData>() : null;
@@ -1204,7 +1204,7 @@ namespace Illusion.Rendering
 
         private RayTracedGlobalIlluminationContext GetContext(Camera camera)
         {
-            int id = camera.GetInstanceID();
+            var id = camera.GetEntityId();
             if (!_contexts.TryGetValue(id, out var context))
             {
                 context = new RayTracedGlobalIlluminationContext();
@@ -1214,7 +1214,7 @@ namespace Illusion.Rendering
             return context;
         }
 
-        internal void RetireOffscreenContext(int cameraId)
+        internal void RetireOffscreenContext(EntityId cameraId)
         {
             if (_contexts.TryGetValue(cameraId, out var context) && !context.RetirementFence.HasValue)
                 context.RetirementFence = Graphics.CreateGraphicsFence(GraphicsFenceType.AsyncQueueSynchronisation,
@@ -1237,7 +1237,7 @@ namespace Illusion.Rendering
                 if (fence.HasValue ? fence.Value.passed : PathTracingFrame.Index - pair.Value.LastUsedFrame > ContextReleaseFrames)
                     _expired.Add(pair.Key);
             }
-            foreach (int id in _expired)
+            foreach (var id in _expired)
             {
                 var context = _contexts[id];
                 _denoiser?.Release(id, gpuCompleted: context.RetirementFence.HasValue);

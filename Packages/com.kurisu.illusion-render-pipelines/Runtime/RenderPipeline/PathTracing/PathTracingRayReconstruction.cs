@@ -45,7 +45,7 @@ namespace Illusion.Rendering.PathTracing
 
         void Record(RenderGraph renderGraph, Camera camera, in PathTracingRayReconstructionInputs inputs, bool resetHistory);
 
-        void Release(int cameraId);
+        void Release(EntityId cameraId);
     }
 
     internal static class PathTracingRayReconstructionLoader

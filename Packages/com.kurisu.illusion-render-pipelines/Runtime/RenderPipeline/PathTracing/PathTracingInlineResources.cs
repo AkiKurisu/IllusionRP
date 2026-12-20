@@ -37,10 +37,10 @@ namespace Illusion.Rendering.PathTracing
         private static readonly List<int> s_Released = new();
         private static readonly Queue<(int[] Slots, GraphicsFence Fence)> s_Pending = new();
         private static int s_PendingSlots;
-        private static readonly Dictionary<int, TextureEntry> s_Textures = new();
-        private static readonly Dictionary<int, int> s_SlotTextures = new();
-        private static readonly Dictionary<int, MeshEntry> s_Meshes = new();
-        private static readonly List<int> s_Changed = new();
+        private static readonly Dictionary<EntityId, TextureEntry> s_Textures = new();
+        private static readonly Dictionary<int, EntityId> s_SlotTextures = new();
+        private static readonly Dictionary<EntityId, MeshEntry> s_Meshes = new();
+        private static readonly List<EntityId> s_Changed = new();
         private static int s_NextSlot;
         private static int s_Capacity;
         private static bool s_OverflowReported;
@@ -141,7 +141,7 @@ namespace Illusion.Rendering.PathTracing
             if (!IsAvailable)
                 return;
             s_Changed.Clear();
-            foreach ((int id, TextureEntry entry) in s_Textures)
+            foreach (var (id, entry) in s_Textures)
             {
                 // Render textures change with every render and the table holds their resources while registered.
                 if (!entry.Texture || entry.Texture is RenderTexture)
@@ -149,7 +149,7 @@ namespace Illusion.Rendering.PathTracing
                 if (entry.Texture.updateCount != entry.UpdateCount)
                     s_Changed.Add(id);
             }
-            foreach (int id in s_Changed)
+            foreach (var id in s_Changed)
             {
                 TextureEntry entry = s_Textures[id];
                 entry.UpdateCount = entry.Texture.updateCount;
@@ -173,7 +173,7 @@ namespace Illusion.Rendering.PathTracing
         {
             if (!texture || texture.dimension != TextureDimension.Tex2D || !IsAvailable)
                 return -1;
-            int id = texture.GetInstanceID();
+            var id = texture.GetEntityId();
             if (s_Textures.TryGetValue(id, out TextureEntry entry))
             {
                 entry.References++;
@@ -192,18 +192,7 @@ namespace Illusion.Rendering.PathTracing
             return slot;
         }
 
-        public static void ReleaseTexture(Texture texture, int frame)
-        {
-            if (!texture || !s_Textures.TryGetValue(texture.GetInstanceID(), out TextureEntry entry))
-                return;
-            if (--entry.References > 0)
-                return;
-            Release(entry.Slot, frame);
-            s_SlotTextures.Remove(entry.Slot);
-            s_Textures.Remove(texture.GetInstanceID());
-        }
-
-        public static void ReleaseTexture(int textureId, int frame)
+        public static void ReleaseTexture(EntityId textureId, int frame)
         {
             if (!s_Textures.TryGetValue(textureId, out TextureEntry entry) || --entry.References > 0)
                 return;
@@ -217,7 +206,7 @@ namespace Illusion.Rendering.PathTracing
             content = slot;
             if ((uint)slot < DefaultTextureCount)
                 return true;
-            if (!s_SlotTextures.TryGetValue(slot, out int id) || !s_Textures.TryGetValue(id, out TextureEntry entry) || !entry.Texture ||
+            if (!s_SlotTextures.TryGetValue(slot, out var id) || !s_Textures.TryGetValue(id, out TextureEntry entry) || !entry.Texture ||
                 entry.Texture is RenderTexture)
                 return false;
             content = HashCode.Combine(id, entry.UpdateCount, entry.Resource);
@@ -230,7 +219,7 @@ namespace Illusion.Rendering.PathTracing
             indexSlot = -1;
             if (!mesh || !IsAvailable)
                 return false;
-            int id = mesh.GetInstanceID();
+            var id = mesh.GetEntityId();
             if (!s_Meshes.TryGetValue(id, out MeshEntry entry))
             {
                 entry = new MeshEntry { Mesh = mesh };
@@ -243,7 +232,7 @@ namespace Illusion.Rendering.PathTracing
             return entry.Valid;
         }
 
-        public static void ReleaseMesh(int meshId, int frame)
+        public static void ReleaseMesh(EntityId meshId, int frame)
         {
             if (!s_Meshes.TryGetValue(meshId, out MeshEntry entry) || --entry.References > 0)
                 return;

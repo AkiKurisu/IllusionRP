@@ -246,7 +246,7 @@ Shader "Universal Render Pipeline/HD Glass"
 			// @IllusionRP Start
 			#pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
 			#pragma multi_compile_fragment _ _PRT_GLOBAL_ILLUMINATION
-			#pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
+			#pragma multi_compile_fragment _ _ILLUSION_SCREEN_SPACE_REFLECTION
 			#pragma multi_compile_fragment _ _SCREEN_SPACE_GLOBAL_ILLUMINATION
 			#pragma multi_compile_fragment _ _SHADOW_BIAS_FRAGMENT
 			#pragma multi_compile_fragment _ AREA_SHADOW_MEDIUM AREA_SHADOW_HIGH
@@ -3165,4 +3165,4 @@ WireConnection;1;7;61;0
 WireConnection;8;42;67;0
 WireConnection;8;43;67;49
 ASEEND*/
-//CHKSM=07209FBE6A830CA8BBE73FD63C8EB8609F7E785D
+//CHKSM=B47D255EDD6CD2C7E613B81609E75777544AE954

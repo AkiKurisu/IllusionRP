@@ -148,6 +148,17 @@ namespace Illusion.Rendering
 
         public TextureHandle PostDepthTexture;
 
+        internal static TextureHandle GetOpaqueStencil(ContextContainer frameData)
+        {
+            var depth = frameData.GetDepthWriteTextureHandle();
+            if (!frameData.Contains<TransparentDepthData>())
+                return depth;
+
+            // Transparent depth copies depth only. A primed depth attachment still owns its stencil.
+            var transparent = frameData.Get<TransparentDepthData>();
+            return depth == transparent.PostDepthTexture ? transparent.PreDepthTexture : depth;
+        }
+
         public override void Reset()
         {
             PreDepthTexture = TextureHandle.nullHandle;
@@ -417,7 +428,7 @@ namespace Illusion.Rendering
             public bool HasDirectionalHistoryState;
             public Vector3 LastMainLightDirection;
             public PerObjectShadowLightMode LastPerObjectShadowMode;
-            public int LastPerObjectLightId;
+            public EntityId LastPerObjectLightId;
             public Vector3 LastPerObjectLightDirection;
             public uint LastHistoryFrameCount;
             public bool ActiveThisFrame;

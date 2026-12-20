@@ -43,9 +43,9 @@ namespace Illusion.Rendering.PathTracing
 
         private uint[] _uploadPastToCurrent = Array.Empty<uint>();
 
-        private Dictionary<int, uint> _previousIndices = new();
+        private Dictionary<EntityId, uint> _previousIndices = new();
 
-        private Dictionary<int, uint> _currentIndices = new();
+        private Dictionary<EntityId, uint> _currentIndices = new();
 
         private bool _ping;
 
@@ -192,7 +192,7 @@ namespace Illusion.Rendering.PathTracing
             for (int i = 0; i < analyticCount; i++)
             {
                 uint index = (uint)(Config.EnvQuadTotalNodeCount + i);
-                int id = lights.LightIds[i];
+                var id = lights.LightIds[i];
                 _uploadLights[index] = lights.Lights[i];
                 _uploadLightsEx[index] = lights.LightsEx[i];
                 uint historicIndex = _feedbackFilled && _previousIndices.TryGetValue(id, out var previous) ? previous : Config.InvalidLightIndex;

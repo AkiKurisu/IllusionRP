@@ -67,7 +67,7 @@ namespace Illusion.Rendering.PathTracing
             int maximumSamples = settings.maximumSamples.value;
             var camera = cameraData.camera;
             context.ReleaseRealtime();
-            _rayReconstruction?.Release(camera.GetInstanceID());
+            _rayReconstruction?.Release(camera.GetEntityId());
             int width = context.Width;
             int height = context.Height;
 

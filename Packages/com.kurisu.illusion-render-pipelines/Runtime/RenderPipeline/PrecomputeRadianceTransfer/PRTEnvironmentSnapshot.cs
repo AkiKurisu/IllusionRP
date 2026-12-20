@@ -40,7 +40,7 @@ namespace Illusion.Rendering.PRTGI
                 foreach (string name in material.GetTexturePropertyNames())
                 {
                     var texture = material.GetTexture(name);
-                    hash.Add(texture ? texture.GetInstanceID() : 0);
+                    hash.Add(texture ? texture.GetEntityId() : EntityId.None);
                     hash.Add(texture ? texture.updateCount : 0);
                 }
             }

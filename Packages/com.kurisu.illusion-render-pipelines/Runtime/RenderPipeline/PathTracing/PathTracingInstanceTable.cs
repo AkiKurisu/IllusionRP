@@ -62,6 +62,8 @@ namespace Illusion.Rendering.PathTracing
 
         private readonly List<Renderer> _renderers = new();
 
+        private readonly Dictionary<EntityId, uint> _scatteringGroups = new();
+
         private readonly List<PathTracingInstanceData> _data = new();
 
         private readonly List<PathTracingCulledSubMesh> _culledSubMeshes = new();
@@ -150,7 +152,7 @@ namespace Illusion.Rendering.PathTracing
                 _membershipChanged = false;
                 _ordered.Clear();
                 _ordered.AddRange(_records.Values);
-                _ordered.Sort((a, b) => a.InstanceId.CompareTo(b.InstanceId));
+                _ordered.Sort((a, b) => a.RendererId.CompareTo(b.RendererId));
             }
             Changed = tablesChanged;
             if (tablesChanged)
@@ -362,6 +364,7 @@ namespace Illusion.Rendering.PathTracing
         private void Pack()
         {
             _renderers.Clear();
+            _scatteringGroups.Clear();
             _data.Clear();
             _culledSubMeshes.Clear();
             int hash = _ordered.Count;
@@ -375,11 +378,16 @@ namespace Illusion.Rendering.PathTracing
                 int culledStart = _culledSubMeshes.Count;
                 int culledCount = record.CulledSubMeshes.Count;
                 _culledSubMeshes.AddRange(record.CulledSubMeshes);
+                if (!_scatteringGroups.TryGetValue(record.ScatteringGroup, out uint group))
+                {
+                    group = (uint)_scatteringGroups.Count;
+                    _scatteringGroups.Add(record.ScatteringGroup, group);
+                }
                 _data.Add(new PathTracingInstanceData
                 {
                     PreviousPositionBase = PathTracingInstanceData.NoPositionHistory,
                     CulledSubMeshes = culledCount > 0 ? (uint)culledStart << 8 | (uint)culledCount : 0u,
-                    ScatteringGroup = record.ScatteringGroup,
+                    ScatteringGroup = group,
                     RenderingLayers = record.RenderingLayers
                 });
                 hash = HashCode.Combine(hash, record.Hash);

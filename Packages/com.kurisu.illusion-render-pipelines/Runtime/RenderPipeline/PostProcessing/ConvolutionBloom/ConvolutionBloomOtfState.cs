@@ -78,7 +78,7 @@ namespace Illusion.Rendering.PostProcessing
                 int hashCode = (int)Quality;
                 hashCode = (hashCode * 397) ^ FftExtend.GetHashCode();
                 hashCode = (hashCode * 397) ^ GeneratePsf.GetHashCode();
-                hashCode = (hashCode * 397) ^ (ImagePsf ? ImagePsf.GetInstanceID() : 0);
+                hashCode = (hashCode * 397) ^ (ImagePsf ? ImagePsf.GetEntityId().GetHashCode() : 0);
                 hashCode = (hashCode * 397) ^ ImagePsfScale.GetHashCode();
                 hashCode = (hashCode * 397) ^ ImagePsfMinClamp.GetHashCode();
                 hashCode = (hashCode * 397) ^ ImagePsfMaxClamp.GetHashCode();

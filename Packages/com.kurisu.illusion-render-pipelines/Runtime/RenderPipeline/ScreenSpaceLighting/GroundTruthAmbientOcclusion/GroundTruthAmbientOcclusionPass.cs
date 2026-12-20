@@ -460,7 +460,7 @@ namespace Illusion.Rendering
             
             // Get depth pyramid and stencil textures
             TextureHandle depthPyramid = renderGraph.ImportTexture(_rendererData.DepthPyramidRT);
-            TextureHandle depthStencilTexture = frameData.GetDepthWriteTextureHandle();
+            TextureHandle depthStencilTexture = TransparentDepthData.GetOpaqueStencil(frameData);
             
             // Tracing Pass
             TextureHandle tracedAO;

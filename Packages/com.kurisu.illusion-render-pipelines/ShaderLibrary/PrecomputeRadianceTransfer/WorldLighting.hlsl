@@ -16,7 +16,7 @@ struct PRTWorldLight
     uint visibilityEpoch;
     uint faceOffset;
     uint faceCount;
-    uint lightId;
+    uint padding;
     uint flags;
 };
 

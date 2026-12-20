@@ -253,7 +253,7 @@ Shader "Universal Render Pipeline/Water"
 
 			// @IllusionRP Start
 			#pragma multi_compile_fragment _ _PRT_GLOBAL_ILLUMINATION
-			#pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
+			#pragma multi_compile_fragment _ _ILLUSION_SCREEN_SPACE_REFLECTION
 			#pragma multi_compile_fragment _ _SCREEN_SPACE_GLOBAL_ILLUMINATION
 			#pragma multi_compile_fragment _ _SHADOW_BIAS_FRAGMENT
 			#pragma multi_compile_fragment _ AREA_SHADOW_MEDIUM AREA_SHADOW_HIGH
@@ -2142,4 +2142,4 @@ WireConnection;1;2;149;0
 WireConnection;1;6;196;0
 WireConnection;1;7;53;0
 ASEEND*/
-//CHKSM=59AA8210976057CDEA16E61A9306D9C590C37218
+//CHKSM=B038F050F96E46C8277B54ECCA11A9E7E45142E5

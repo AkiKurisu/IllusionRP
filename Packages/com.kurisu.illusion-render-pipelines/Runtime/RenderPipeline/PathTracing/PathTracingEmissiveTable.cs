@@ -19,8 +19,8 @@ namespace Illusion.Rendering.PathTracing
         {
             public Renderer Renderer;
             public Mesh Mesh;
-            public int RendererID;
-            public int MeshID;
+            public EntityId RendererID;
+            public EntityId MeshID;
             public int InstanceIndex;
             public int SubMesh;
             public int IndexStart;
@@ -76,7 +76,7 @@ namespace Illusion.Rendering.PathTracing
                 {
                     next.Add(new Batch
                     {
-                        Renderer = record.Renderer, Mesh = record.Mesh, RendererID = record.InstanceId, MeshID = record.Mesh.GetInstanceID(),
+                        Renderer = record.Renderer, Mesh = record.Mesh, RendererID = record.RendererId, MeshID = record.MeshId,
                         InstanceIndex = instance, SubMesh = subMesh.SubMesh, IndexStart = subMesh.IndexStart, IndexCount = subMesh.IndexCount,
                         BaseVertex = subMesh.BaseVertex, RecordBase = recordCount, TriangleCount = subMesh.IndexCount / 3,
                         Emission = subMesh.Emission, Texture = subMesh.Texture, BaseMapST = subMesh.BaseMapST, TargetIndex = subMesh.TargetIndex
@@ -111,7 +111,7 @@ namespace Illusion.Rendering.PathTracing
                 throw new NotSupportedException($"Emissive submesh '{renderer.name}/{subMesh}' requires triangle topology and triangle-aligned indices.");
             if (!CanReadGpuGeometry(mesh))
             {
-                if (UnreadableMeshes.Add(mesh.GetInstanceID()))
+                if (UnreadableMeshes.Add(mesh.GetEntityId()))
                     IllusionLog.Warning($"Path Tracing: Emissive mesh '{mesh.name}' is not readable and its GPU buffers lack raw access; it is excluded from emissive light sampling. Enable Read/Write to sample it.");
                 return false;
             }
@@ -166,7 +166,7 @@ namespace Illusion.Rendering.PathTracing
             return true;
         }
 
-        private static readonly HashSet<int> UnreadableMeshes = new();
+        private static readonly HashSet<EntityId> UnreadableMeshes = new();
 
         // Changing a buffer target re-uploads the mesh, which needs its CPU copy.
         private static bool CanReadGpuGeometry(Mesh mesh)

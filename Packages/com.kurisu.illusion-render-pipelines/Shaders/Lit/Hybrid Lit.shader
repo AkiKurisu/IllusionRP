@@ -140,7 +140,7 @@ Shader "Universal Render Pipeline/Hybrid Lit"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
+            #pragma multi_compile_fragment _ _ILLUSION_SCREEN_SPACE_REFLECTION
             #pragma multi_compile_fragment _ _SCREEN_SPACE_GLOBAL_ILLUMINATION
             #pragma multi_compile_fragment _ _SHADOW_BIAS_FRAGMENT
             #pragma multi_compile_fragment _ AREA_SHADOW_MEDIUM AREA_SHADOW_HIGH
@@ -231,7 +231,7 @@ Shader "Universal Render Pipeline/Hybrid Lit"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
-            // #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
+            // #pragma multi_compile_fragment _ _ILLUSION_SCREEN_SPACE_REFLECTION
             // #pragma multi_compile_fragment _ _SCREEN_SPACE_GLOBAL_ILLUMINATION
             #pragma multi_compile_fragment _ _SHADOW_BIAS_FRAGMENT
             #pragma multi_compile_fragment _ AREA_SHADOW_MEDIUM AREA_SHADOW_HIGH

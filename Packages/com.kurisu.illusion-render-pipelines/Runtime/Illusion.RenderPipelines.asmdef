@@ -27,6 +27,11 @@
             "define": "URP_INSTALL"
         },
         {
+            "name": "com.unity.render-pipelines.core",
+            "expression": "17.4.0",
+            "define": "ILLUSION_CORE_17_4_OR_NEWER"
+        },
+        {
             "name": "com.kurisu.ceres",
             "expression": "1.0.1",
             "define": "CERES_INSTALL"

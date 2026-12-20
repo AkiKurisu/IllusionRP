@@ -12,7 +12,7 @@ namespace Illusion.Rendering
     internal static class DiffusionProfileHashTable
     {
         [NonSerialized] 
-        private static readonly Dictionary<int,  uint> DiffusionProfileHashes = new();
+        private static readonly Dictionary<EntityId, uint> DiffusionProfileHashes = new();
 
         static DiffusionProfileHashTable()
         {
@@ -86,7 +86,7 @@ namespace Illusion.Rendering
                 // We can't move the asset
             }
             // If the asset is not in the list, we regenerate it's hash using the GUID (which leads to the same result every time)
-            else if (!DiffusionProfileHashes.ContainsKey(profile.GetInstanceID()))
+            else if (!DiffusionProfileHashes.ContainsKey(profile.GetEntityId()))
             {
                 uint newHash = GenerateUniqueHash(profile);
                 if (newHash != profile.profile.hash)
@@ -96,7 +96,7 @@ namespace Illusion.Rendering
                 }
             }
             else // otherwise, no issue, we don't change the hash and we keep it to check for collisions
-                DiffusionProfileHashes.Add(profile.GetInstanceID(), profile.profile.hash);
+                DiffusionProfileHashes.Add(profile.GetEntityId(), profile.profile.hash);
         }
     }
 }

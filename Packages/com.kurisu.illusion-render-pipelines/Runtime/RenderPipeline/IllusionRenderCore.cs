@@ -63,7 +63,7 @@ namespace Illusion.Rendering
 
         public const string _USE_LIGHT_FACING_NORMAL = "_USE_LIGHT_FACING_NORMAL";
 
-        public const string _SCREEN_SPACE_REFLECTION = "_SCREEN_SPACE_REFLECTION";
+        public const string _SCREEN_SPACE_REFLECTION = "_ILLUSION_SCREEN_SPACE_REFLECTION";
 
         public const string _SCREEN_SPACE_GLOBAL_ILLUMINATION = "_SCREEN_SPACE_GLOBAL_ILLUMINATION";
 

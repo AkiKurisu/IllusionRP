@@ -160,7 +160,7 @@ Shader "Universal Render Pipeline/Hybrid Complex Lit"
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
             // #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile_fragment _ _PRT_GLOBAL_ILLUMINATION
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
+            #pragma multi_compile_fragment _ _ILLUSION_SCREEN_SPACE_REFLECTION
             #pragma multi_compile_fragment _ _SCREEN_SPACE_GLOBAL_ILLUMINATION
             #pragma multi_compile_fragment _ _SHADOW_BIAS_FRAGMENT
             #pragma multi_compile_fragment _ AREA_SHADOW_MEDIUM AREA_SHADOW_HIGH
@@ -255,7 +255,7 @@ Shader "Universal Render Pipeline/Hybrid Complex Lit"
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
             // #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile_fragment _ _PRT_GLOBAL_ILLUMINATION
-            // #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
+            // #pragma multi_compile_fragment _ _ILLUSION_SCREEN_SPACE_REFLECTION
             // #pragma multi_compile_fragment _ _SCREEN_SPACE_GLOBAL_ILLUMINATION
             #pragma multi_compile_fragment _ _SHADOW_BIAS_FRAGMENT
             #pragma multi_compile_fragment _ AREA_SHADOW_MEDIUM AREA_SHADOW_HIGH
