@@ -34,6 +34,7 @@ namespace Illusion.Rendering.PathTracing
             public readonly IntPtr[] VertexBuffers = new IntPtr[4];
             public IntPtr IndexBuffer;
             public int Size;
+            public bool Readable;
         }
 
         private static IPathTracingInlineResourceTable s_Table;
@@ -267,9 +268,15 @@ namespace Illusion.Rendering.PathTracing
             foreach (MeshEntry entry in s_Meshes.Values)
             {
                 Mesh mesh = entry.Mesh;
-                if (!mesh || !mesh.isReadable)
+                if (!mesh)
                     continue;
-                mesh.UploadMeshData(false);
+                // A mesh uploaded with markNoLongerReadable is compared once more: that upload may have replaced its buffers.
+                bool readable = mesh.isReadable;
+                if (!readable && !entry.Readable)
+                    continue;
+                entry.Readable = readable;
+                if (readable)
+                    mesh.UploadMeshData(false);
                 bool changed = Size(mesh) != entry.Size || mesh.GetNativeIndexBufferPtr() != entry.IndexBuffer;
                 for (int stream = 0; !changed && stream < mesh.vertexBufferCount && stream < entry.VertexBuffers.Length; stream++)
                     changed = mesh.GetNativeVertexBufferPtr(stream) != entry.VertexBuffers[stream];
@@ -295,6 +302,7 @@ namespace Illusion.Rendering.PathTracing
             if (mesh.isReadable)
                 mesh.UploadMeshData(false);
             entry.Size = Size(mesh);
+            entry.Readable = mesh.isReadable;
             entry.IndexBuffer = IntPtr.Zero;
             Array.Clear(entry.VertexBuffers, 0, entry.VertexBuffers.Length);
             int streams = mesh.vertexBufferCount;

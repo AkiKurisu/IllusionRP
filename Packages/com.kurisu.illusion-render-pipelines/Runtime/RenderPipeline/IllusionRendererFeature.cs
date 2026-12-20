@@ -447,7 +447,7 @@ namespace Illusion.Rendering
                 _rayTracedGlobalIlluminationPass.UpdateScene(cameraData.camera);
         }
 
-#if UNITY_6000_7_OR_NEWER
+#if UNITY_6000_7_OR_NEWER && (SURFACE_CACHE_SUPPORTED || UNITY_EDITOR)
         // Surface Cache GI turns on _SCREEN_SPACE_IRRADIANCE, and the lit shaders here still call the URP 17.3 SAMPLE_GI.
         private static void ReportSurfaceCache(ScriptableRenderer renderer)
         {
@@ -464,7 +464,7 @@ namespace Illusion.Rendering
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
-#if UNITY_6000_7_OR_NEWER
+#if UNITY_6000_7_OR_NEWER && (SURFACE_CACHE_SUPPORTED || UNITY_EDITOR)
             ReportSurfaceCache(renderer);
 #endif
             var config = IllusionRuntimeRenderingConfig.Get();

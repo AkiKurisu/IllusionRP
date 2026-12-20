@@ -131,7 +131,7 @@ void PRTBakeCapture(uint2 index)
         // Two-sided surfaces report the normal of the side the probe sees.
         float3 normal = PathTracingUnpackNormal(hit.surface.normalShading);
         float3 vertexNormal = PathTracingUnpackNormal(hit.surface.normalVertex);
-        if (dot(normal, vertexNormal) * (hit.frontFacing ? 1.0 : -1.0) < 0.0)
+        if (dot(normal, vertexNormal) * (PathTracingHasSurfaceFlag(hit.surface, PT_SURFACE_FRONT_FACING) ? 1.0 : -1.0) < 0.0)
             normal = -normal;
         uint4 instance = _PRTBakeInstances[hit.instance];
         result.position = origin + direction * hit.t;

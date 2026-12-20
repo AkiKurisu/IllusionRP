@@ -41,7 +41,7 @@ namespace Illusion.Rendering.Editor
                 if (item.Renderer != current)
                 {
                     current = item.Renderer;
-                    _records.Add(new PathTracingRendererRecord(item.Renderer) { Mesh = item.Mesh });
+                    _records.Add(new PathTracingRendererRecord(item.Renderer) { Mesh = item.Mesh, MeshId = item.Mesh ? item.Mesh.GetEntityId() : default });
                     _transforms.Add(item.LocalToWorld);
                     table.AddRange(new[] { item.RenderingLayers, item.ObjectLayerMask, (uint)geometries.Count / 2, 0u });
                 }
@@ -55,6 +55,9 @@ namespace Illusion.Rendering.Editor
                 throw new InvalidOperationException("PRT capture has no inline evaluator for these materials. Run Tools/IllusionRP/Generate Inline Evaluators:\n" +
                     string.Join("\n", missing));
 
+            // These throw on an unsupported carrier, so they come before the buffers.
+            _capture.SetProgram(registry.PRTBakeCapture);
+            _placement.SetProgram(registry.PRTBakePlacement);
             int count = Mathf.Max(1, _records.Count);
             var data = new PathTracingInstanceData[count];
             for (int i = 0; i < _records.Count; i++)
@@ -73,8 +76,6 @@ namespace Illusion.Rendering.Editor
             _empty4 = Create(GraphicsBuffer.Target.Structured, 1, 16, new uint[4], "PRT Bake Empty");
             _empty2 = Create(GraphicsBuffer.Target.Structured, 1, 8, new uint[2], "PRT Bake Empty Biases");
             _emptySamples = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, PRTCaptureSample.Stride) { name = "PRT Bake Empty Samples" };
-            _capture.SetProgram(registry.PRTBakeCapture);
-            _placement.SetProgram(registry.PRTBakePlacement);
         }
 
         private static GraphicsBuffer Create<T>(GraphicsBuffer.Target target, int count, int stride, T[] data, string name) where T : struct
@@ -110,6 +111,10 @@ namespace Illusion.Rendering.Editor
             _scene.Update(_records, 0, PathTracingFrame.Index);
             if (!_scene.IsReady)
                 throw new InvalidOperationException("PRT baking on Vulkan needs the inline ray tracing resource table.");
+            // An instance without registered buffers is still in the TLAS and would be captured unshaded.
+            if (_scene.UncoveredInstances != 0)
+                throw new InvalidOperationException($"PRT capture cannot read the mesh buffers of {_scene.UncoveredInstances} instances. " +
+                    "Check the meshes and the resource table capacity.");
             // The plugin has one current scene, and views that render between dispatches replace it.
             PathTracingScene.ExternalBuilder.Build(cmd, _records, _transforms);
             PathTracingShaderTarget shader = dispatcher.Target;

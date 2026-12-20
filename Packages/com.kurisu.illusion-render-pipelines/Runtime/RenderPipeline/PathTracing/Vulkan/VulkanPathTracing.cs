@@ -22,7 +22,9 @@ namespace Illusion.Rendering.PathTracing.Vulkan
         private static void Register()
         {
             // Only on a Vulkan device: the UnityRHI backend registers into the same slots on every other one.
-            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Vulkan)
+            // The plugin is Linux only.
+            if (Application.platform is not (RuntimePlatform.LinuxEditor or RuntimePlatform.LinuxPlayer) ||
+                SystemInfo.graphicsDeviceType != GraphicsDeviceType.Vulkan)
                 return;
             PathTracingInlineBackend.Register(() => VulkanRayTracing.IsAvailable ? new Table() : null);
             PathTracingInlineDispatchBackend.Register(program => new Dispatch(program));
@@ -212,15 +214,22 @@ namespace Illusion.Rendering.PathTracing.Vulkan
             private readonly Dictionary<Renderer, (LODGroup Group, uint Levels)> _lodRenderers = new();
             private readonly Dictionary<LODGroup, float[]> _lodHeights = new();
             private readonly Dictionary<LODGroup, int> _activeLods = new();
+            private const float LodRefreshSeconds = 0.5f;
+
             private PathTracingInstanceTable _lodTable;
+
+            private float _lodTime;
             private int _lodVersion = -1;
 
             private void UpdateLodGroups(PathTracingInstanceTable table)
             {
-                if (_lodTable == table && _lodVersion == table.Version)
+                // Nothing reports a LODGroup edit (SetLODs), so the groups are also read again twice a second.
+                float now = Time.realtimeSinceStartup;
+                if (_lodTable == table && _lodVersion == table.Version && now >= _lodTime && now - _lodTime < LodRefreshSeconds)
                     return;
                 _lodTable = table;
                 _lodVersion = table.Version;
+                _lodTime = now;
                 _lodRenderers.Clear();
                 _lodHeights.Clear();
                 foreach (LODGroup group in UnityEngine.Object.FindObjectsByType<LODGroup>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
