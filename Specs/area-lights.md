@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.3 |
+| Version | 1.4.6 |
 | Status | Living |
-| Date | 2026-10-18 |
+| Date | 2026-12-20 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Render Resources](render-resources.md), [Materials and Shaders](materials-and-shaders.md), [Shader Variant Stripping](shader-variant-stripping.md), [Ray Tracing Scene](ray-tracing-scene.md) |
 
 IllusionRP adds realtime rectangle area lights to Forward and Forward+ raster lighting. Unity rectangle lights are the authoring source. A per-camera producer prepares their light data, shadows and cookies, and the material families shade the published set. [Path tracing](path-tracing.md) and [ray traced global illumination](ray-traced-global-illumination.md) evaluate rectangle lights through the [ray tracing scene](ray-tracing-scene.md), not through this producer.
@@ -27,7 +27,7 @@ Area shadows need the shadow-culling context of the current render. When it is m
 
 ## Cookies
 
-A light may carry an optional cookie, placed in a feature-owned cookie atlas. Placement is reset for each render context. A cookie too small for the atlas is ignored and the light renders without it. Cookies do not introduce a material keyword axis.
+A light may carry an optional cookie, placed in a feature-owned cookie atlas. The atlas tracks the original cookie, not the temporary texture used to filter it. Placement is reset for each render context. A cookie too small for the atlas is ignored and the light renders without it. Cookies do not introduce a material keyword axis.
 
 ## Quality and shadow filtering
 

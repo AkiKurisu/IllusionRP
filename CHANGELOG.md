@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - Update the native D3D12 graphics host for shared raster override observation and immutable pipeline library lifetimes.
 - Use Unity EntityId for object tracking and camera histories without narrowing identifiers to 32 bits.
-- Isolate IllusionRP reflections from URP's SSR keyword. Custom shaders should use `_ILLUSION_SCREEN_SPACE_REFLECTION` or be re-exported from the updated templates.
+- Isolate IllusionRP reflections from URP's SSR keyword. Rebuild assemblies that use `IllusionShaderKeywords._SCREEN_SPACE_REFLECTION` to pick up its new value. Update custom shaders to `_ILLUSION_SCREEN_SPACE_REFLECTION` or re-export them from the updated templates.
 
 ### Fixed
 

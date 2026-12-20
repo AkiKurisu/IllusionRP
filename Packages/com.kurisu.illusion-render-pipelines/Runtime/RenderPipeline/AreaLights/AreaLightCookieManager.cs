@@ -220,14 +220,16 @@ namespace Illusion.Rendering.AreaLights
             if (!m_CookieAtlas.IsCached(out var scaleBias, cookie) && !m_NoMoreSpace)
                 IllusionLog.ErrorOnce($"AreaLights.Cookie.{cookie.GetEntityId()}", $"Area Lights: Cookie texture {cookie} can't be fetched without having reserved. You can try to increase the area light cookie atlas resolution in the Illusion Renderer Feature.");
 
-            int currentID = m_CookieAtlas.GetTextureID(cookie);
-            //RTHandle existingTexture;
             if (m_CookieAtlas.NeedsUpdate(cookie, true))
             {
-                // Generate the mips
                 Texture filteredAreaLight = FilterAreaLightTexture(cmd, cookie, cookie.width, cookie.height);
                 Vector4 sourceScaleOffset = new Vector4((cookie.width - 0.5f) / (float)atlasTexture.rt.width, (cookie.height - 0.5f) / (float)atlasTexture.rt.height, 0, 0);
-                m_CookieAtlas.BlitTexture(cmd, scaleBias, filteredAreaLight, sourceScaleOffset, blitMips: true, overrideInstanceID: currentID);
+#if ILLUSION_CORE_17_4_OR_NEWER
+                var cookieId = m_CookieAtlas.GetTextureIdentifier(cookie);
+#else
+                var cookieId = m_CookieAtlas.GetTextureID(cookie);
+#endif
+                m_CookieAtlas.BlitTexture(cmd, scaleBias, filteredAreaLight, sourceScaleOffset, true, cookieId);
             }
 
             return scaleBias;

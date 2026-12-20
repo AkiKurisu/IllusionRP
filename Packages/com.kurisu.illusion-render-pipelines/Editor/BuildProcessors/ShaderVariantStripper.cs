@@ -184,7 +184,7 @@ namespace Illusion.Rendering.Editor
             _screenSpaceOcclusion = shader.keywordSpace.FindKeyword(
                 ShaderKeywordStrings.ScreenSpaceOcclusion);
             _screenSpaceReflection = shader.keywordSpace.FindKeyword(
-                IllusionShaderKeywords._ILLUSION_SCREEN_SPACE_REFLECTION);
+                IllusionShaderKeywords._SCREEN_SPACE_REFLECTION);
             _screenSpaceGlobalIllumination = shader.keywordSpace.FindKeyword(
                 IllusionShaderKeywords._SCREEN_SPACE_GLOBAL_ILLUMINATION);
             _precomputedRadianceTransferGI = shader.keywordSpace.FindKeyword(

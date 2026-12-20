@@ -387,8 +387,8 @@ namespace Illusion.Rendering
             _copyPreRefractionColorPass = new CopyPreRefractionColorPass(_rendererData);
             _waterSSRDataPass = new WaterSSRDataPass(_rendererData);
             _screenSpaceReflectionSyncFencePass = new SyncGraphicsFencePass(RenderPassEvent.BeforeRenderingOpaques, IllusionGraphicsFenceEvent.ScreenSpaceReflection, _rendererData);
-            _enableScreenSpaceReflectionPass = new SetKeywordPass(IllusionShaderKeywords._ILLUSION_SCREEN_SPACE_REFLECTION, true, RenderPassEvent.BeforeRendering);
-            _disableScreenSpaceReflectionPass = new SetKeywordPass(IllusionShaderKeywords._ILLUSION_SCREEN_SPACE_REFLECTION, false, RenderPassEvent.BeforeRendering);
+            _enableScreenSpaceReflectionPass = new SetKeywordPass(IllusionShaderKeywords._SCREEN_SPACE_REFLECTION, true, RenderPassEvent.BeforeRendering);
+            _disableScreenSpaceReflectionPass = new SetKeywordPass(IllusionShaderKeywords._SCREEN_SPACE_REFLECTION, false, RenderPassEvent.BeforeRendering);
 
             _screenSpaceGlobalIlluminationPass = new ScreenSpaceGlobalIlluminationPass(_rendererData);
             _enableScreenSpaceGlobalIlluminationPass = new SetKeywordPass(IllusionShaderKeywords._SCREEN_SPACE_GLOBAL_ILLUMINATION, true, RenderPassEvent.BeforeRendering);
