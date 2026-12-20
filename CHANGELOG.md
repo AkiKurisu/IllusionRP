@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Clear the inline ray tracing resource table after GPU completion on scene unload, application exit, Play Mode transitions and script reload, and skip RTGI on Editor transition cameras while suspended.
 - Defer opacity micromap bake-input and index buffer disposal until the native backend releases them past the governing GPU frame fence, and flush detaches when leaving Play Mode.
 - Fix renderer feature pass cleanup in the Editor without releasing URP's global constant buffers, and bind DLSS Neural Rendering textures safely in single-threaded rendering mode.
+- Fix half-resolution SSGI drifting to one side when the render width or height is odd.
+- Prevent reflection probes from inheriting screen-space ambient occlusion from another camera.
+- Allow the Editor to update the ray tracing plugin while it is in use and prompt once to restart.
+- Stop reporting missing ray tracing passes for materials without a matching submesh.
 
 ## [1.4.5] - 2026-12-05
 

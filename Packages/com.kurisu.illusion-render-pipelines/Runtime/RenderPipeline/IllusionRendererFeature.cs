@@ -477,7 +477,9 @@ namespace Illusion.Rendering
 
             var ambientOcclusionParam = VolumeManager.instance.stack.GetComponent<GroundTruthAmbientOcclusion>();
             bool useAmbientOcclusion = config.EnableScreenSpaceAmbientOcclusion
-                                       && groundTruthAO && !isPreviewCamera && ambientOcclusionParam.enable.value;
+                                       && groundTruthAO && !isPreviewCamera
+                                       && renderingData.cameraData.cameraType != CameraType.Reflection
+                                       && ambientOcclusionParam.enable.value;
 
             var screenSpaceReflectionParam = VolumeManager.instance.stack.GetComponent<ScreenSpaceReflection>();
             bool useScreenSpaceReflection = config.EnableScreenSpaceReflection
