@@ -69,7 +69,7 @@ namespace Illusion.Rendering
         public void Dispose()
         {
             Captures.Remove(_camera);
-            RayTracedGI?.RetireOffscreenContext(_camera.GetInstanceID());
+            RayTracedGI?.RetireOffscreenContext(_camera.GetEntityId());
             _rendererData?.ReleaseOffscreenCaptureCamera(_camera);
             PreparedColor?.Release();
         }

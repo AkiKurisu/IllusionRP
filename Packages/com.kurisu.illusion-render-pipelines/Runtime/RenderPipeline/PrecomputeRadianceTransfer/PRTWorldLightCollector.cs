@@ -9,14 +9,14 @@ namespace Illusion.Rendering.PRTGI
 {
     internal sealed class PRTWorldLightCollector
     {
-        private readonly Dictionary<int, (int hash, uint epoch)> _epochs = new();
-        private readonly HashSet<int> _reportedCookies = new();
+        private readonly Dictionary<EntityId, (int hash, uint epoch)> _epochs = new();
+        private readonly HashSet<EntityId> _reportedCookies = new();
         private uint _nextEpoch;
 
         internal PRTRelightLightingSnapshot Capture(PRTProbeVolumeAsset asset, bool enableShadows, bool fragmentBias)
         {
             var bounds = asset.GeometryBounds;
-            var sceneLights = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.InstanceID);
+            var sceneLights = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             var lights = new List<PRTWorldLightSnapshot>();
             var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             bool useLayers = pipeline && pipeline.useRenderingLayers;
@@ -25,7 +25,7 @@ namespace Illusion.Rendering.PRTGI
                 if (!light.isActiveAndEnabled || !light.gameObject.scene.IsValid()) continue;
                 if (light.type != LightType.Directional && light.type != LightType.Point && light.type != LightType.Spot) continue;
                 if (light.type != LightType.Directional && (light.range <= 0 || bounds.SqrDistance(light.transform.position) > light.range * light.range)) continue;
-                if (light.cookie && _reportedCookies.Add(light.GetInstanceID()))
+                if (light.cookie && _reportedCookies.Add(light.GetEntityId()))
                     IllusionLog.Warning($"PRT: World relight does not evaluate the cookie on '{light.name}'.", light);
                 var matrix = Matrix4x4.TRS(light.transform.position, light.transform.rotation, Vector3.one);
                 UniversalRenderPipeline.GetLightAttenuationAndSpotDirection(light.type, light.range, matrix,
@@ -50,6 +50,7 @@ namespace Illusion.Rendering.PRTGI
                 lights.Add(new PRTWorldLightSnapshot
                 {
                     Source = light,
+                    LightId = light.GetEntityId(),
                     LocalToWorld = matrix,
                     ShadowLayers = shadowLayers,
                     ShadowNear = light.shadowNearPlane,
@@ -65,16 +66,16 @@ namespace Illusion.Rendering.PRTGI
                         Attenuation = attenuation,
                         RenderingLayers = renderingLayers,
                         ObjectLayers = unchecked((uint)light.cullingMask),
-                        LightId = unchecked((uint)light.GetInstanceID()),
                         Flags = (enableShadows && light.shadows != LightShadows.None && light.shadowStrength > 0 ? 1u : 0u)
                             | (useLayers ? 4u : 0u)
                     }
                 });
             }
+            lights.Sort(static (a, b) => a.LightId.CompareTo(b.LightId));
             for (int i = 0; i < lights.Count; i++)
             {
                 var item = lights[i];
-                int id = item.Source.GetInstanceID();
+                var id = item.LightId;
                 int shadowHash = HashCode.Combine(fragmentBias, item.LocalToWorld, item.ShadowLayers,
                     item.Gpu.ObjectLayers, item.ShadowNear, item.DepthBias, item.NormalBias,
                     HashCode.Combine(item.Gpu.PositionType.w, item.SpotAngle, item.Gpu.DirectionRange.w, item.CastsShadows));

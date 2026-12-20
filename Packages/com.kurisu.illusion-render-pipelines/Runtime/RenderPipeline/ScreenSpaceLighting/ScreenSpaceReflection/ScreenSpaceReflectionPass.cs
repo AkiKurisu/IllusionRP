@@ -902,7 +902,7 @@ namespace Illusion.Rendering
                                    && IllusionRuntimeRenderingConfig.Get().EnableAsyncCompute;
             
             // Get input textures from renderer
-            TextureHandle depthStencilTexture = frameData.GetDepthWriteTextureHandle();
+            TextureHandle depthStencilTexture = TransparentDepthData.GetOpaqueStencil(frameData);
             TextureHandle normalTexture = resource.cameraNormalsTexture;
             TextureHandle depthPyramidTexture = renderGraph.ImportTexture(_rendererData.DepthPyramidRT);
             TextureHandle motionVectorTexture = resource.motionVectorColor;

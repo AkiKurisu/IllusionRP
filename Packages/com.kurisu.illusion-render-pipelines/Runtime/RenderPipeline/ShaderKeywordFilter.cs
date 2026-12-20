@@ -111,9 +111,9 @@ namespace Illusion.Rendering
         internal PrefilterMode transparentPerObjectShadowsPrefilterMode = PrefilterMode.Select;
         
         // ReSharper disable once NotAccessedField.Global
-        [RemoveIf(PrefilterMode.Remove,     keywordNames: IllusionShaderKeywords._SCREEN_SPACE_REFLECTION)]
-        [SelectIf(PrefilterMode.Select,     keywordNames: new [] {"", IllusionShaderKeywords._SCREEN_SPACE_REFLECTION})]
-        [SelectIf(PrefilterMode.SelectOnly, keywordNames: IllusionShaderKeywords._SCREEN_SPACE_REFLECTION)]
+        [RemoveIf(PrefilterMode.Remove,     keywordNames: IllusionShaderKeywords._ILLUSION_SCREEN_SPACE_REFLECTION)]
+        [SelectIf(PrefilterMode.Select,     keywordNames: new [] {"", IllusionShaderKeywords._ILLUSION_SCREEN_SPACE_REFLECTION})]
+        [SelectIf(PrefilterMode.SelectOnly, keywordNames: IllusionShaderKeywords._ILLUSION_SCREEN_SPACE_REFLECTION)]
         [SerializeField]
         internal PrefilterMode screenSpaceReflectionPrefilterMode = PrefilterMode.Select;
         

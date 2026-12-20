@@ -242,7 +242,7 @@ Shader "Hidden/Illusion/Samples/Refractive Lit"
 			// @IllusionRP Start
 			#pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
 			#pragma multi_compile_fragment _ _PRT_GLOBAL_ILLUMINATION
-			#pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
+			#pragma multi_compile_fragment _ _ILLUSION_SCREEN_SPACE_REFLECTION
 			#pragma multi_compile_fragment _ _SCREEN_SPACE_GLOBAL_ILLUMINATION
 			#pragma multi_compile_fragment _ _SHADOW_BIAS_FRAGMENT
 			#pragma multi_compile_fragment _ AREA_SHADOW_MEDIUM AREA_SHADOW_HIGH
@@ -3106,4 +3106,4 @@ WireConnection;1;5;67;51
 WireConnection;1;6;67;52
 WireConnection;1;7;61;0
 ASEEND*/
-//CHKSM=26F756CA183A69A011798D9F5AD54095CB580B14
+//CHKSM=013EBE252B6103F366A75DE8868ADCDB9F32D9B5

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.5 |
+| Version | 1.4.6 |
 | Status | Living |
 | Date | 2026-12-20 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Area Lights](area-lights.md), [Ray Tracing Scene](ray-tracing-scene.md) |
@@ -16,7 +16,7 @@ IllusionRP resources connect producers, material consumers and temporal renderin
 | URP frame data | URP owns camera attachments and frame handles. IllusionRP declares access and replaces published handles only at an explicit pipeline boundary. |
 | Transient intermediates | Owned by one recorded feature chain and released with the frame. |
 | Renderer-level targets | Owned by the allocating pass or renderer data, reused across sequential cameras and resized to the current target. They are not history. |
-| Per-camera history | Belongs exclusively to one camera and survives only while valid for that camera. |
+| Per-camera history | Belongs exclusively to one camera and survives only while valid for that camera. Allocation, lookup and release use the same full camera identity. |
 | Persistent tables and atlases | Owned by the producing feature; shared tables have shared lifetime ownership. |
 | Global publication | Exposes an output to shaders without transferring ownership or establishing execution dependencies. |
 
@@ -50,7 +50,7 @@ Host shadow state is read through a compile-time typed bridge within its owning 
 
 ## Depth
 
-- Opaque effects pair depth with matching opaque normals, motion and visibility. Their pyramid is built before transparent depth is added.
+- Opaque effects pair depth with matching opaque normals, motion and visibility. Their pyramid is built from resolved opaque depth before transparent depth is added and remains single-sampled even when the camera uses MSAA.
 - Screen-space shadows and subsurface scattering retain the pre-transparent depth when a transparent depth chain exists.
 - Transparent post-depth is published only at the boundary defined by [Transparency](transparency.md).
 - Replacing camera depth updates both frame data and shader publication; neither may refer to a different surface set.

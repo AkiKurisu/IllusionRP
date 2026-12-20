@@ -75,8 +75,8 @@ namespace Illusion.Rendering
         public string Hash;
         [HideInInspector] public string ModulesHash;
 
-        [NonSerialized] private Dictionary<(int, string), int> _lookup;
-        [NonSerialized] private Dictionary<int, HashSet<string>> _passKeywords;
+        [NonSerialized] private Dictionary<(EntityId, string), int> _lookup;
+        [NonSerialized] private Dictionary<EntityId, HashSet<string>> _passKeywords;
 
         public const int NoEvaluator = -1;
 
@@ -87,7 +87,7 @@ namespace Illusion.Rendering
             int runtime = PathTracing.PathTracingRuntimeMaterials.Find(material);
             if (runtime >= 0) return Evaluators.Length + runtime;
             EnsureLookup();
-            int shaderId = material.shader.GetInstanceID();
+            var shaderId = material.shader.GetEntityId();
             if (!_passKeywords.TryGetValue(shaderId, out HashSet<string> passKeywords))
                 passKeywords = null;
             var enabled = new List<string>();
@@ -105,17 +105,17 @@ namespace Illusion.Rendering
         {
             if (_lookup != null)
                 return;
-            _lookup = new Dictionary<(int, string), int>();
-            _passKeywords = new Dictionary<int, HashSet<string>>();
+            _lookup = new Dictionary<(EntityId, string), int>();
+            _passKeywords = new Dictionary<EntityId, HashSet<string>>();
             for (int i = 0; i < Evaluators.Length; i++)
             {
                 Evaluator evaluator = Evaluators[i];
                 if (evaluator.Shader)
-                    _lookup[(evaluator.Shader.GetInstanceID(), string.Join(" ", evaluator.Keywords))] = i;
+                    _lookup[(evaluator.Shader.GetEntityId(), string.Join(" ", evaluator.Keywords))] = i;
             }
             foreach (ShaderKeywords entry in PassKeywords)
                 if (entry.Shader)
-                    _passKeywords[entry.Shader.GetInstanceID()] = new HashSet<string>(entry.Keywords);
+                    _passKeywords[entry.Shader.GetEntityId()] = new HashSet<string>(entry.Keywords);
         }
 
         private void OnValidate()

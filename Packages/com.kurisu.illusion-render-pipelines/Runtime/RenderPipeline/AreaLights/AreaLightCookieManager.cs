@@ -218,7 +218,7 @@ namespace Illusion.Rendering.AreaLights
                 return Vector4.zero;
 
             if (!m_CookieAtlas.IsCached(out var scaleBias, cookie) && !m_NoMoreSpace)
-                IllusionLog.ErrorOnce($"AreaLights.Cookie.{cookie.GetInstanceID()}", $"Area Lights: Cookie texture {cookie} can't be fetched without having reserved. You can try to increase the area light cookie atlas resolution in the Illusion Renderer Feature.");
+                IllusionLog.ErrorOnce($"AreaLights.Cookie.{cookie.GetEntityId()}", $"Area Lights: Cookie texture {cookie} can't be fetched without having reserved. You can try to increase the area light cookie atlas resolution in the Illusion Renderer Feature.");
 
             int currentID = m_CookieAtlas.GetTextureID(cookie);
             //RTHandle existingTexture;

@@ -20,7 +20,7 @@ namespace Illusion.Rendering.PRTGI
         internal uint VisibilityEpoch;
         internal uint FaceOffset;
         internal uint FaceCount;
-        internal uint LightId;
+        internal uint Padding;
         internal uint Flags;
     }
 
@@ -49,6 +49,7 @@ namespace Illusion.Rendering.PRTGI
     internal struct PRTWorldLightSnapshot
     {
         internal Light Source;
+        internal EntityId LightId;
         internal PRTWorldLightGpu Gpu;
         internal Matrix4x4 LocalToWorld;
         internal uint ShadowLayers;

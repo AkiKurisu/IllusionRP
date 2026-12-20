@@ -7,7 +7,7 @@ namespace Illusion.Rendering.PathTracing
     {
         internal static readonly List<(string Entry, byte[] Code, PathTracingInlineRegistry.Evaluator Layout)> Modules = new();
         private static readonly Dictionary<string, int> Entries = new();
-        private static readonly Dictionary<Shader, int> Selectors = new();
+        private static readonly Dictionary<EntityId, int> Selectors = new();
         internal static int Revision { get; private set; }
 
         public static void Register(Material material, int selector, PathTracingInlineRegistry.Evaluator layout,
@@ -20,13 +20,13 @@ namespace Illusion.Rendering.PathTracing
                 Entries.Add(entry, index);
                 Revision++;
             }
-            Selectors[material.shader] = selector;
+            Selectors[material.shader.GetEntityId()] = selector;
             material.SetFloat(selector, index + 1);
         }
 
         internal static int Find(Material material)
         {
-            if (!Selectors.TryGetValue(material.shader, out int selector)) return -1;
+            if (!Selectors.TryGetValue(material.shader.GetEntityId(), out int selector)) return -1;
             int index = (int)material.GetFloat(selector) - 1;
             return (uint)index < Modules.Count && Modules[index].Layout.Shader == material.shader ? index : -1;
         }

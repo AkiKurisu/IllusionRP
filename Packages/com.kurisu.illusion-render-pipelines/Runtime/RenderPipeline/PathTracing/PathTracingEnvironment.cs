@@ -81,7 +81,7 @@ namespace Illusion.Rendering.PathTracing
         public static int ComputeHash(PathTracingLightCollector lights)
         {
             var skybox = RenderSettings.skybox;
-            int hash = HashCode.Combine(skybox ? skybox.GetInstanceID() : 0, skybox ? skybox.ComputeCRC() : 0,
+            int hash = HashCode.Combine(skybox ? skybox.GetEntityId() : EntityId.None, skybox ? skybox.ComputeCRC() : 0,
                 SunDirection(lights.Sun), SunColor(lights.Sun), lights.HasDirectionalLights, LightsWithSkybox);
             if (LightsWithSkybox)
                 return HashCode.Combine(hash, RenderSettings.ambientIntensity);

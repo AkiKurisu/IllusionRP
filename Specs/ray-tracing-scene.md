@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.4 |
+| Version | 1.4.6 |
 | Status | Living |
 | Date | 2026-12-20 |
 | Related Specs | [Path Tracing](path-tracing.md), [Inline Ray Tracing](inline-ray-tracing.md), [Ray Traced Global Illumination](ray-traced-global-illumination.md), [Area Lights](area-lights.md), [Render Resources](render-resources.md), [Shader Variant Stripping](shader-variant-stripping.md) |
@@ -24,6 +24,12 @@ The Path Tracing Volume's participation layers and directional light angular siz
 - **Once per frame.** Each participation configuration is built at most once per frame, by whichever consumer requests it first. Its LOD selection follows that first camera.
 - **Before raster culling.** A raster camera that consumes the scene requests it before URP culls the camera, because adding skinned renderers to the acceleration structure after the camera's shadow casters are culled invalidates that culling. Path tracing cameras cull no raster shadow casters and request it while the render graph records.
 - **GPU build.** The scene's GPU build is declared as the first work of the first consumer in the frame, so every later consumer reads a complete scene.
+
+## Scene identity
+
+Scene tracking, ordering and resource sharing use full Unity object identities. A material without overrides can share a record across renderers. Renderer overrides belong to that renderer, and slot overrides belong to that renderer and slot.
+
+GPU instance indices and resource slots address the current tables, not Unity objects. Scattering group labels preserve group equality within the scene. Light history follows the light even when its table index changes.
 
 ## Material inputs
 

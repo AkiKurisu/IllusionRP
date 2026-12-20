@@ -55,6 +55,8 @@ namespace Illusion.Rendering
             _mipChainInfo = _rendererData.DepthMipChainInfo;
             var mipChainSize = _rendererData.DepthMipChainSize;
             var depthDescriptor = cameraTargetDescriptor;
+            depthDescriptor.msaaSamples = 1;
+            depthDescriptor.bindMS = false;
             depthDescriptor.enableRandomWrite = true;
             depthDescriptor.width = mipChainSize.x;
             depthDescriptor.height = mipChainSize.y;

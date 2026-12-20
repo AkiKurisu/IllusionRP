@@ -14,7 +14,7 @@ namespace Illusion.Rendering.PRTGI
         {
             bool sameEpoch = false;
             foreach (var candidate in current.Lights)
-                if (candidate.Gpu.LightId == light.Gpu.LightId && candidate.Gpu.VisibilityEpoch == light.Gpu.VisibilityEpoch)
+                if (candidate.LightId == light.LightId && candidate.Gpu.VisibilityEpoch == light.Gpu.VisibilityEpoch)
                     sameEpoch = true;
             if (!sameEpoch || !light.Source) return;
             var camera = frameData.Get<UniversalCameraData>();

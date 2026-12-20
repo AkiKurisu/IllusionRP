@@ -21,9 +21,9 @@ namespace Illusion.Rendering.PathTracing
 
         private readonly List<GraphicsBuffer> _vertexBuffers = new();
 
-        private Dictionary<int, uint> _bases = new();
+        private Dictionary<EntityId, uint> _bases = new();
 
-        private Dictionary<int, uint> _previousBases = new();
+        private Dictionary<EntityId, uint> _previousBases = new();
 
         private GraphicsBuffer _positions;
 
@@ -54,7 +54,7 @@ namespace Illusion.Rendering.PathTracing
                 entry.PreviousPositionBase = PathTracingInstanceData.NoPositionHistory;
                 if (instances.Renderers[i] is SkinnedMeshRenderer skinned && skinned.sharedMesh)
                 {
-                    int id = skinned.GetInstanceID();
+                    var id = instances.Records[i].RendererId;
                     if (_previousBases.TryGetValue(id, out uint previousBase))
                         entry.PreviousPositionBase = previousBase;
                     if ((skinned.vertexBufferTarget & GraphicsBuffer.Target.Raw) == 0)
@@ -105,7 +105,7 @@ namespace Illusion.Rendering.PathTracing
             var data = instances.Data;
             for (int i = 0; i < data.Count; i++)
             {
-                if (instances.Renderers[i] is not SkinnedMeshRenderer skinned || !_previousBases.TryGetValue(skinned.GetInstanceID(), out uint previousBase))
+                if (instances.Renderers[i] is not SkinnedMeshRenderer || !_previousBases.TryGetValue(instances.Records[i].RendererId, out uint previousBase))
                     continue;
                 var entry = data[i];
                 entry.PreviousPositionBase = previousBase;

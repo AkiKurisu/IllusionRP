@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Changed
 
 - Update the native D3D12 graphics host for shared raster override observation and immutable pipeline library lifetimes.
+- Use Unity EntityId for object tracking and camera histories without narrowing identifiers to 32 bits.
+- Isolate IllusionRP reflections from URP's SSR keyword. Custom shaders should use `_ILLUSION_SCREEN_SPACE_REFLECTION` or be re-exported from the updated templates.
 
 ### Fixed
 
@@ -24,6 +26,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Prevent reflection probes from inheriting screen-space ambient occlusion from another camera.
 - Allow the Editor to update the ray tracing plugin while it is in use and prompt once to restart.
 - Stop reporting missing ray tracing passes for materials without a matching submesh.
+- Fix depth pyramid generation and transparent compositing with MSAA, and preserve opaque reflection and ambient occlusion masks when transparent depth is enabled.
 
 ## [1.4.5] - 2026-12-05
 

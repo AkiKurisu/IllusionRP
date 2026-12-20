@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Illusion.Rendering.PRTGI
@@ -8,7 +9,7 @@ namespace Illusion.Rendering.PRTGI
     {
         private readonly PRTProbeVolumeAsset _asset;
         private readonly Dictionary<int, PRTSectorResident> _residents = new();
-        private readonly Dictionary<int, Dictionary<uint, PRTWorldShadowCacheEntry[]>> _saved = new();
+        private readonly Dictionary<int, Dictionary<EntityId, PRTWorldShadowCacheEntry[]>> _saved = new();
         private readonly List<PRTSectorResident> _completed = new();
         private const uint EvictionPatience = 4;
         private readonly List<(PRTSectorResident resident, AsyncGPUReadbackRequest request, uint frame)> _evictions = new();

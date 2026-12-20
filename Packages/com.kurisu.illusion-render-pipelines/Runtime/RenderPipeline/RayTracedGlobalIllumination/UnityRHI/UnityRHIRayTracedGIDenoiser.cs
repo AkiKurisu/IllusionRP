@@ -35,7 +35,7 @@ namespace Illusion.Rendering.RayTracedGlobalIllumination.UnityRHI
             internal IntPtr FrameData;
         }
 
-        private readonly Dictionary<int, CameraContext> _contexts = new();
+        private readonly Dictionary<EntityId, CameraContext> _contexts = new();
 
         private readonly ProfilingSampler _sampler = new("Ray Traced GI Denoise");
 
@@ -54,7 +54,7 @@ namespace Illusion.Rendering.RayTracedGlobalIllumination.UnityRHI
         {
             if (_renderEvent == IntPtr.Zero)
                 _renderEvent = GetRenderEventAndDataFunc();
-            int id = camera.GetInstanceID();
+            var id = camera.GetEntityId();
             if (!_contexts.TryGetValue(id, out var context))
             {
                 context = new CameraContext();
@@ -84,7 +84,7 @@ namespace Illusion.Rendering.RayTracedGlobalIllumination.UnityRHI
             });
         }
 
-        public void Release(int cameraId, bool gpuCompleted = false)
+        public void Release(EntityId cameraId, bool gpuCompleted = false)
         {
             if (!_contexts.Remove(cameraId, out var context))
                 return;

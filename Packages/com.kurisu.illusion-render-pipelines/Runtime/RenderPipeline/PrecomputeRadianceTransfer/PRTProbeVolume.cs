@@ -78,7 +78,7 @@ namespace Illusion.Rendering.PRTGI
         public int PyramidLevels { get; private set; }
         public uint PublishedGeneration { get; private set; }
         public string ShadowPreviewLightName { get; internal set; }
-        public int ShadowPreviewLightId { get; internal set; }
+        public EntityId ShadowPreviewLightId { get; internal set; }
 
         internal PRTProbeGrid Layout => new()
         {

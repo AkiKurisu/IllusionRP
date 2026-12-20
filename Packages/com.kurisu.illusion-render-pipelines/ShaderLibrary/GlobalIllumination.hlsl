@@ -29,7 +29,7 @@ half3 HybridGlobalIllumination(BRDFData brdfData, BRDFData brdfDataClearCoat, fl
     half3 indirectSpecular = 0;
     half hierarchyOpacity = 0.0f;
     
-#if (SURFACE_TYPE_RECEIVE_SSR && _SCREEN_SPACE_REFLECTION)
+#if (SURFACE_TYPE_RECEIVE_SSR && _ILLUSION_SCREEN_SPACE_REFLECTION)
     half4 reflection = SampleScreenSpaceReflection(normalizedScreenSpaceUV);
     indirectSpecular += reflection.rgb; // accumulate since color is already premultiplied by opacity for SSR
     hierarchyOpacity = reflection.a;

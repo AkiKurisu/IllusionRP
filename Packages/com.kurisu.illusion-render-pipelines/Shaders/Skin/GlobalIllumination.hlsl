@@ -123,7 +123,7 @@ half3 SkinIBLSpecular(BRDFData brdfData, half3 occlusion, InputData inputData, h
     half3 indirectSpecular = 0;
     half hierarchyOpacity = 0;
     
-#if _SCREEN_SPACE_REFLECTION
+#if _ILLUSION_SCREEN_SPACE_REFLECTION
     half4 reflection = SampleScreenSpaceReflection(inputData.normalizedScreenSpaceUV);
     indirectSpecular += reflection.rgb; // accumulate since color is already premultiplied by opacity for SSR
     hierarchyOpacity = reflection.a;

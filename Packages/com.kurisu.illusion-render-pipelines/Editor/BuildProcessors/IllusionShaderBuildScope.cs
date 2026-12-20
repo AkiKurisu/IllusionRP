@@ -29,14 +29,14 @@ namespace Illusion.Rendering.Editor
             if (usage == null)
                 throw new ArgumentNullException(nameof(usage));
 
-            var oitUsage = new Dictionary<int, bool>();
+            var oitUsage = new Dictionary<EntityId, bool>();
             foreach (ShaderPassUsage entry in usage)
             {
                 if (!entry.Shader || string.IsNullOrEmpty(entry.LightMode))
                     throw new ArgumentException("Pass usage requires a shader and LightMode.", nameof(usage));
                 if (!string.Equals(entry.LightMode, IllusionShaderPasses.OIT, StringComparison.Ordinal))
                     continue;
-                int id = entry.Shader.GetInstanceID();
+                EntityId id = entry.Shader.GetEntityId();
                 oitUsage.TryGetValue(id, out bool used);
                 oitUsage[id] = used || entry.Used;
             }
@@ -49,7 +49,7 @@ namespace Illusion.Rendering.Editor
         internal static bool IsOitUnused(Shader shader)
         {
             return s_Current != null
-                && s_Current.Usage.TryGetValue(shader.GetInstanceID(), out bool used)
+                && s_Current.Usage.TryGetValue(shader.GetEntityId(), out bool used)
                 && !used;
         }
 
@@ -58,13 +58,13 @@ namespace Illusion.Rendering.Editor
             private readonly PassUsageScope _previous;
             private bool _disposed;
 
-            internal PassUsageScope(PassUsageScope previous, Dictionary<int, bool> usage)
+            internal PassUsageScope(PassUsageScope previous, Dictionary<EntityId, bool> usage)
             {
                 _previous = previous;
                 Usage = usage;
             }
 
-            internal Dictionary<int, bool> Usage { get; }
+            internal Dictionary<EntityId, bool> Usage { get; }
 
             public void Dispose()
             {

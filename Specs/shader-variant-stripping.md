@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.3 |
+| Version | 1.4.6 |
 | Status | Living |
-| Date | 2026-10-18 |
+| Date | 2026-12-20 |
 | Related Specs | [Materials and Shaders](materials-and-shaders.md), [Rendering Pipeline](rendering-pipeline.md), [Path Tracing](path-tracing.md), [Ray Traced Global Illumination](ray-traced-global-illumination.md), [Area Lights](area-lights.md) |
 
 Stripping removes only states that the complete build target cannot reach. Renderer capabilities and content usage are separate inputs; neither the currently open scene nor one changed asset represents the whole build.
@@ -29,7 +29,7 @@ A variant may be removed only if every target renderer can do without it. Missin
 
 Derived prefilters are a target-specific cache, not authoring intent. They are updated before Unity enumerates variants.
 
-Ray traced global illumination publishes through the SSR and SSGI seams, so it makes their keyword states reachable on its renderer.
+IllusionRP and URP have independent SSR keywords. Only IllusionRP's SSR and ray traced global illumination capabilities determine its SSR variants. Ray traced global illumination also makes the SSGI enabled state reachable on its renderer.
 
 ## Keyword prefiltering
 

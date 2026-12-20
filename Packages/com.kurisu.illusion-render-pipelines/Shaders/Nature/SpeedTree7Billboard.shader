@@ -30,7 +30,7 @@ Shader "Universal Render Pipeline/Hybrid SpeedTree7 Billboard"
 
             HLSLPROGRAM
 
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
+            #pragma multi_compile_fragment _ _ILLUSION_SCREEN_SPACE_REFLECTION
             #pragma multi_compile_fragment _ _SCREEN_SPACE_GLOBAL_ILLUMINATION
             #pragma multi_compile_fragment _ _SCREEN_SPACE_IRRADIANCE
             #pragma multi_compile_fragment _ _SHADOW_BIAS_FRAGMENT

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.4 |
+| Version | 1.4.6 |
 | Status | Living |
-| Date | 2026-11-14 |
+| Date | 2026-12-20 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Render Resources](render-resources.md), [Materials and Shaders](materials-and-shaders.md), [Water](water.md) |
 
 IllusionRP preserves URP conventional transparency and adds depth, refraction, transparent reflections and weighted blended OIT around it. These are coordinated producer chains, not an exact global transparency sorter.
@@ -30,7 +30,7 @@ The enclosing schedule is defined by [Rendering Pipeline](rendering-pipeline.md)
 
 Pre-depth contains only opaque and alpha-tested geometry. Post-depth begins as its copy and adds authored transparent coverage. The post pass includes all render queues because opaque-queue Hair carries fringe depth there. It updates smoothness but not opaque normals.
 
-Materials opting into post-depth must match their later transparent coverage. Published post-depth replaces both frame-data and shader depth references; opaque effects retain the matching pre-depth. Wet smoothness outside new transparent coverage is preserved.
+Materials opting into post-depth must match their later transparent coverage. Published post-depth replaces both frame-data and shader depth references. Opaque effects retain the matching pre-depth, and AO, SSR and RTGI specular use the original opaque receiver stencil. Wet smoothness outside new transparent coverage is preserved.
 
 When only water SSR needs post-depth, its private depth is not published as the general camera depth. With neither consumer, the chain allocates neither depth copy.
 
@@ -56,7 +56,7 @@ Its publication replaces opaque SSR before transparent color rendering. Transpar
 
 The `OITTransparent` pass with `OIT` LightMode accumulates weighted lit color and coverage without writing depth, testing against active camera depth. All queues participate within the configured layer selection. Composition resolves the accumulated color over camera color with exposure applied consistently.
 
-Accumulation and revealage are initialized for each camera. Shared weighting and composition must agree, and results do not depend on draw order. Weighted blending remains approximate, particularly for nearly opaque coverage.
+Accumulation and revealage are initialized for each camera. With MSAA they match the active depth attachment's sample count, and composition preserves per-sample coverage. Shared weighting and composition must agree, and results do not depend on draw order. Weighted blending remains approximate, particularly for nearly opaque coverage.
 
 OIT runs after URP transparency. Conventional color therefore lies beneath its result unless overdraw corrects that relation. Disabling OIT removes OIT-only surfaces and Hair fringes; it does not silently switch their materials to another color pass. [Materials and Shaders](materials-and-shaders.md) owns color-pass synchronization.
 

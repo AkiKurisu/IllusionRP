@@ -45,14 +45,14 @@ namespace Illusion.Rendering.Editor
     {
         private readonly ShaderFeatures[] _rendererFeatures;
 
-        private readonly Dictionary<int, ShaderFeatures> _resourceShaders;
+        private readonly Dictionary<EntityId, ShaderFeatures> _resourceShaders;
 
         internal IllusionShaderBuildData(
             BuildTarget target,
             bool isValid,
             bool stripUnusedVariants,
             ShaderFeatures[] rendererFeatures,
-            Dictionary<int, ShaderFeatures> resourceShaders = null,
+            Dictionary<EntityId, ShaderFeatures> resourceShaders = null,
             UrpKeywordState[] urpKeywordStates = null,
             bool stripUrpVariants = false)
         {
@@ -60,7 +60,7 @@ namespace Illusion.Rendering.Editor
             IsValid = isValid;
             StripUnusedVariants = stripUnusedVariants;
             _rendererFeatures = rendererFeatures ?? Array.Empty<ShaderFeatures>();
-            _resourceShaders = resourceShaders ?? new Dictionary<int, ShaderFeatures>();
+            _resourceShaders = resourceShaders ?? new Dictionary<EntityId, ShaderFeatures>();
             UrpKeywordStates = urpKeywordStates ?? Array.Empty<UrpKeywordState>();
             StripUrpVariants = stripUrpVariants;
         }
@@ -91,7 +91,7 @@ namespace Illusion.Rendering.Editor
 
         internal bool IsUnreachableResourceShader(UnityEngine.Object shader)
         {
-            return _resourceShaders.TryGetValue(shader.GetInstanceID(), out ShaderFeatures required) && !AnyRendererSupports(required);
+            return _resourceShaders.TryGetValue(shader.GetEntityId(), out ShaderFeatures required) && !AnyRendererSupports(required);
         }
     }
 
@@ -261,9 +261,9 @@ namespace Illusion.Rendering.Editor
         }
 
         // Pipeline resource shaders that only path tracing or ray traced global illumination can reach.
-        private static Dictionary<int, ShaderFeatures> GetResourceShaders()
+        private static Dictionary<EntityId, ShaderFeatures> GetResourceShaders()
         {
-            var shaders = new Dictionary<int, ShaderFeatures>();
+            var shaders = new Dictionary<EntityId, ShaderFeatures>();
             var resources = Resources.Load<IllusionRenderPipelineResources>(nameof(IllusionRenderPipelineResources));
             if (!resources)
                 return shaders;
@@ -286,7 +286,7 @@ namespace Illusion.Rendering.Editor
             foreach (var (shader, required) in candidates)
             {
                 if (shader)
-                    shaders[shader.GetInstanceID()] = required;
+                    shaders[shader.GetEntityId()] = required;
             }
             return shaders;
         }
