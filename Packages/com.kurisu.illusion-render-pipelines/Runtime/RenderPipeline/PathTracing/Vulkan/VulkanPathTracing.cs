@@ -34,12 +34,39 @@ namespace Illusion.Rendering.PathTracing.Vulkan
 
         private sealed class Table : IPathTracingInlineResourceTable
         {
+            // Slots the plugin holds a resource for. It touches their buffers at every build until they're retired.
+            private readonly HashSet<int> _held = new();
+
             public int Capacity => VulkanRayTracing.TableCapacity;
-            public void SetTexture(int slot, IntPtr resource, int dxgiFormat) => VulkanRayTracing.SetTableTexture(slot, resource);
-            public void SetBuffer(int slot, IntPtr resource, uint byteSize) => VulkanRayTracing.SetTableBuffer(slot, resource);
-            public void Clear(int slot) => VulkanRayTracing.ClearTableSlot(slot);
+
+            public void SetTexture(int slot, IntPtr resource, int dxgiFormat)
+            {
+                _held.Add(slot);
+                VulkanRayTracing.SetTableTexture(slot, resource);
+            }
+
+            public void SetBuffer(int slot, IntPtr resource, uint byteSize)
+            {
+                _held.Add(slot);
+                VulkanRayTracing.SetTableBuffer(slot, resource);
+            }
+
+            public void Clear(int slot)
+            {
+                _held.Remove(slot);
+                VulkanRayTracing.ClearTableSlot(slot);
+            }
+
             public void Retire(int slot) => VulkanRayTracing.RetireTableSlot(slot);
-            public void Dispose() { }
+
+            // The table is dropped without its slots being released (leaving play mode, unloading a scene), and their resources
+            // are destroyed afterwards.
+            public void Dispose()
+            {
+                foreach (int slot in _held)
+                    VulkanRayTracing.RetireTableSlot(slot);
+                _held.Clear();
+            }
         }
 
         // Unity reports no pollable fence on Vulkan; the plugin goes by the device's safe frame number instead.
@@ -119,8 +146,10 @@ namespace Illusion.Rendering.PathTracing.Vulkan
                 VulkanRTScene.Build(cmd);
             }
 
-            public void Build(CommandBuffer cmd, PathTracingInstanceTable table, int layerMask, LODParameters lod)
+            public void Build(CommandBuffer cmd, PathTracingInstanceTable table, int layerMask, LODParameters lod, PathTracingInlineScene inline)
             {
+                // Deformed vertices are copied once per frame of this counter.
+                uint deformVersion = (uint)(Application.isPlaying ? Time.frameCount : PathTracingFrame.Index);
                 UpdateLodGroups(table);
                 _activeLods.Clear();
                 VulkanRTScene.Clear();
@@ -130,12 +159,17 @@ namespace Illusion.Rendering.PathTracing.Vulkan
                     Renderer renderer = renderers[i];
                     if (!renderer || !renderer.enabled || !renderer.gameObject.activeInHierarchy || (layerMask & (1 << renderer.gameObject.layer)) == 0)
                         continue;
-                    if (renderer is not MeshRenderer || !renderer.TryGetComponent(out MeshFilter filter) || !filter.sharedMesh)
+                    Mesh mesh = renderer switch
+                    {
+                        MeshRenderer => renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null,
+                        SkinnedMeshRenderer skinned => skinned.sharedMesh,
+                        _ => null
+                    };
+                    if (!mesh)
                         continue;
                     // Skipped renderers keep their table index: it is the instance's custom index.
                     if (!IsActiveLod(renderer, lod))
                         continue;
-                    Mesh mesh = filter.sharedMesh;
                     renderer.GetSharedMaterials(_materials);
                     // One geometry per material slot that has a sub-mesh, the same set PathTracingInlineScene writes records for. A
                     // statically batched renderer's slots are its range of the combined mesh.
@@ -156,7 +190,11 @@ namespace Illusion.Rendering.PathTracing.Vulkan
                     // Dynamic Geometry means the mesh is rewritten at runtime: its BLAS is rebuilt every frame.
                     uint version = renderer.rayTracingMode == UnityEngine.Experimental.Rendering.RayTracingMode.DynamicGeometry
                         ? (uint)Time.frameCount : 0u;
-                    int meshIndex = VulkanRTScene.AddMesh(mesh, firstSubMesh, subMeshes, opaque, version);
+                    // A skinned renderer traces its deformed vertices from a BLAS the plugin refits; its bind pose until the first
+                    // copy of them exists.
+                    int meshIndex = renderer is SkinnedMeshRenderer && inline != null && inline.TryGetDeformedVertices(renderer, out IntPtr deformed)
+                        ? VulkanRTScene.AddDeformingMesh(mesh, deformed, firstSubMesh, subMeshes, opaque, deformVersion)
+                        : VulkanRTScene.AddMesh(mesh, firstSubMesh, subMeshes, opaque, renderer is SkinnedMeshRenderer ? 0u : version);
                     if (meshIndex < 0)
                         continue;
                     uint mask = renderer.shadowCastingMode switch

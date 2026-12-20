@@ -86,7 +86,9 @@ namespace Illusion.Rendering.PathTracing
                 && (first || PathTracingScene.ExternalSceneOwner != this))
             {
                 PathTracingScene.ExternalSceneOwner = this;
-                PathTracingScene.ExternalBuilder.Build(cmd, Scene.Instances, Scene.LayerMask, Scene.LodParameters);
+                // The builder's BLASes read this frame's deformed vertices.
+                CopyDeformedVertices(cmd);
+                PathTracingScene.ExternalBuilder.Build(cmd, Scene.Instances, Scene.LayerMask, Scene.LodParameters, Inline);
             }
             if (_gatherPending)
             {

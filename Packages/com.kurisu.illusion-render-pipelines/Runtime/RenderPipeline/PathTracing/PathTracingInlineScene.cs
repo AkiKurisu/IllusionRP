@@ -150,6 +150,22 @@ namespace Illusion.Rendering.PathTracing
                 _geometryBuffer.SetData(_geometries, _firstDeformingGeometry, _firstDeformingGeometry, _geometries.Count - _firstDeformingGeometry);
         }
 
+        // The native buffer holding the renderer's deformed vertices, laid out like its mesh's stream 0, once this frame's copy has
+        // been recorded. For an external builder's BLAS.
+        internal bool TryGetDeformedVertices(Renderer renderer, out IntPtr vertices)
+        {
+            vertices = IntPtr.Zero;
+            foreach (DeformingRenderer deforming in _deforming)
+            {
+                if (deforming.Renderer != renderer)
+                    continue;
+                if (deforming.Deformed)
+                    vertices = deforming.VerticesPointer;
+                break;
+            }
+            return vertices != IntPtr.Zero;
+        }
+
         private void Rebuild(IReadOnlyList<PathTracingRendererRecord> records, PathTracingInlineRegistry registry, int frame)
         {
             _geometries.Clear();
@@ -292,6 +308,7 @@ namespace Illusion.Rendering.PathTracing
             public uint MeshSlot;
             public bool Deformed;
             public GraphicsBuffer Vertices;
+            public IntPtr VerticesPointer;
             public int Slot = -1;
 
             public bool Ensure(Mesh mesh, int frame)
@@ -306,7 +323,8 @@ namespace Illusion.Rendering.PathTracing
                 {
                     name = "PathTracingInlineDeformedVertices"
                 };
-                Slot = PathTracingInlineResources.AcquireBuffer(Vertices.GetNativeBufferPtr(), (uint)size, frame);
+                VerticesPointer = Vertices.GetNativeBufferPtr();
+                Slot = PathTracingInlineResources.AcquireBuffer(VerticesPointer, (uint)size, frame);
                 return Slot >= 0;
             }
 
@@ -317,6 +335,7 @@ namespace Illusion.Rendering.PathTracing
                 Slot = -1;
                 Vertices?.Release();
                 Vertices = null;
+                VerticesPointer = IntPtr.Zero;
             }
         }
 

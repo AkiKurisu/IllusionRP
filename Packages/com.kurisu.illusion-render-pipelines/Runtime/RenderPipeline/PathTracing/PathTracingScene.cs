@@ -32,7 +32,8 @@ namespace Illusion.Rendering.PathTracing
         internal interface IExternalBuilder
         {
             bool IsAvailable { get; }
-            void Build(CommandBuffer cmd, PathTracingInstanceTable instances, int layerMask, LODParameters lod);
+            // inline: where the deformed vertices of skinned renderers are.
+            void Build(CommandBuffer cmd, PathTracingInstanceTable instances, int layerMask, LODParameters lod, PathTracingInlineScene inline);
 
             // A scene of exactly these records, for bakes: instance i is records[i] at transforms[i] with every sub-mesh of its
             // materials, visible to every ray mask.
