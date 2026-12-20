@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.4.5 |
 | Status | Living |
-| Date | 2026-12-17 |
+| Date | 2026-12-20 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Area Lights](area-lights.md), [Ray Tracing Scene](ray-tracing-scene.md) |
 
 IllusionRP resources connect producers, material consumers and temporal rendering. [Rendering Pipeline](rendering-pipeline.md) owns frame order; feature specifications own the meaning of their outputs.
@@ -67,7 +67,7 @@ When subpixel morphological antialiasing is selected, the color published by vol
 
 A disabled feature publishes its defined neutral input or disables its consumer mode. SSR and refraction use black; area lights use an empty light set; PRT uses an empty publication; wet state resets for every camera. A previous camera's result is never a fallback.
 
-Reflection cameras use neutral exposure and own no exposure history. On a post-processing history reset, automatic exposure starts from neutral exposure and adjusts the current camera color consistently. Earlier results may be retained only as explicitly supported, valid history.
+Reflection cameras do not build an opaque depth pyramid. They skip screen-space ambient occlusion and publish full visibility instead of sampling another camera's result. They use neutral exposure and own no exposure history. On a post-processing history reset, automatic exposure starts from neutral exposure and adjusts the current camera color consistently. Earlier results may be retained only as explicitly supported, valid history.
 
 ## History
 
@@ -76,6 +76,8 @@ Color, exposure, SSR, SSGI, ray traced global illumination, depth/normal and scr
 History sizing follows the camera target; shrinking resets storage to the new size. Frame-local readiness is reset without pretending persistent contents are newly produced. First-frame and post-processing resets cannot reproject through an unrelated previous camera state. Sampling must not introduce read-write feedback within a frame.
 
 Temporal readiness reporting distinguishes missing camera state, warmup and invalid histories. Its result does not imply that exposure adaptation or every other history source has converged. Camera destruction, prolonged inactivity and renderer disposal release history. [Offscreen Capture](offscreen-capture.md) defines the lifetime of the capture-local color input.
+
+Half-resolution SSGI covers every two-by-two pixel block, including partial blocks at the right and bottom edges. Both denoising histories match the signal extent. A stationary sample reprojects to its own texel center, and a viewport size change invalidates both histories.
 
 ### History color
 

@@ -221,10 +221,11 @@ void TRACE_GLOBAL_ILLUMINATION(uint3 dispatchThreadId : SV_DispatchThreadID, uin
 {
     // UNITY_XR_ASSIGN_VIEW_INDEX(dispatchThreadId.z);
 
-    // Compute the pixel position to process
     uint2 currentCoord = dispatchThreadId.xy;
-    uint2 inputCoord = dispatchThreadId.xy;
+    if (any(currentCoord * _RayMarchingLowResPercentageInv >= _ScreenSize.xy))
+        return;
 
+    uint2 inputCoord = currentCoord;
 #if HALF_RES
     // Compute the full resolution pixel for the inputs that do not have a pyramid
     inputCoord = GetLowResCoord(inputCoord);
@@ -296,9 +297,11 @@ void REPROJECT_GLOBAL_ILLUMINATION(uint3 dispatchThreadId : SV_DispatchThreadID,
 {
     // UNITY_XR_ASSIGN_VIEW_INDEX(dispatchThreadId.z);
 
-    // Compute the pixel position to process
-    uint2 inputCoord = dispatchThreadId.xy;
     uint2 currentCoord = dispatchThreadId.xy;
+    if (any(currentCoord * _RayMarchingLowResPercentageInv >= _ScreenSize.xy))
+        return;
+
+    uint2 inputCoord = currentCoord;
 #if HALF_RES
     // Compute the full resolution pixel for the inputs that do not have a pyramid
     inputCoord = GetLowResCoord(inputCoord);

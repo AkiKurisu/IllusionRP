@@ -124,6 +124,14 @@ namespace Illusion.Rendering
                     passData.RendererData = _rendererData;
                     passData.CameraData = cameraData;
                     passData.LightData = lightData;
+
+                    // The SSAO variant stays active on probes, which have no depth pyramid.
+                    if (cameraData.cameraType == CameraType.Reflection && _rendererFeature.groundTruthAO)
+                    {
+                        var white = renderGraph.defaultResources.whiteTexture;
+                        builder.UseTexture(white);
+                        builder.SetGlobalTextureAfterPass(white, IllusionShaderProperties.ScreenSpaceOcclusionTexture);
+                    }
                     
                     var previousFrameRT = _rendererData.GetPreviousFrameColorRT(frameData, out _);
                     if (previousFrameRT == null || !previousFrameRT.IsValid()) previousFrameRT = _rendererData.GetBlackTextureRT();

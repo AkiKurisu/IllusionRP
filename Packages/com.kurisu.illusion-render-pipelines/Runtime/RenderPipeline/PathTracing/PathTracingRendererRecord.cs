@@ -98,10 +98,7 @@ namespace Illusion.Rendering.PathTracing
             {
                 var material = materials[slot];
                 hash = HashCode.Combine(hash, material ? material.GetInstanceID() : 0);
-                if (!material)
-                    continue;
-                ReportMissingPass(material);
-                if (!mesh)
+                if (!material || !mesh)
                     continue;
                 renderer.GetPropertyBlock(_slotBlock, slot);
                 var block = _slotBlock.isEmpty ? _rendererBlock : _slotBlock;
@@ -109,6 +106,7 @@ namespace Illusion.Rendering.PathTracing
                     hash = HashCode.Combine(hash, HashBlock(material, _rendererBlock), HashBlock(material, _slotBlock));
                 if (slot < mesh.subMeshCount)
                 {
+                    ReportMissingPass(material);
                     uint indexStart = (uint)mesh.GetSubMesh(slot).indexStart;
                     var key = (material.GetInstanceID(), block.isEmpty ? 0 : record.InstanceId, _slotBlock.isEmpty ? -1 : slot);
                     var data = PathTracingMaterialTable.ReadMaterial(material, block);

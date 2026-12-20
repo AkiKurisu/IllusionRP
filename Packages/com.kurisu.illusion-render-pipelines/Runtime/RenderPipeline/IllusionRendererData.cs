@@ -398,6 +398,7 @@ namespace Illusion.Rendering
         // Persistent history fields remain owned by each feature pass.
         internal struct SsgiHistoryState
         {
+            public Vector2Int ViewportSize;
             public float HistoryResolutionScale0;
             public float HistoryResolutionScale1;
             public bool HasHistory0State;

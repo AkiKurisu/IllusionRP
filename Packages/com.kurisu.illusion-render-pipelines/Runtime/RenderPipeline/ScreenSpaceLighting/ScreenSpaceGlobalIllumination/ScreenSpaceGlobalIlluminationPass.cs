@@ -70,9 +70,7 @@ namespace Illusion.Rendering
 
         private int _rtHeight;
 
-        private float _screenWidth;
-
-        private float _screenHeight;
+        private Vector2Int _screenSize;
 
         private bool _halfResolution;
 
@@ -130,6 +128,17 @@ namespace Illusion.Rendering
                            | ScriptableRenderPassInput.Motion);
         }
 
+        private static Vector2Int HalfSize(Vector2Int size) => (size + Vector2Int.one) / 2;
+
+        private RTHandle ReallocateHistory(IllusionFrameHistoryType type, string name)
+        {
+            ScaleFunc scale = _halfResolution ? HalfSize : static size => size;
+            _rendererData.ReleaseHistoryFrameRT((int)type);
+            return _rendererData.AllocHistoryFrameRT((int)type, (id, frame, system) =>
+                system.Alloc(scale, filterMode: FilterMode.Point, colorFormat: GraphicsFormat.R16G16B16A16_SFloat,
+                    enableRandomWrite: true, name: $"{id}_{name}_{frame}"), 1);
+        }
+
         private void PrepareSSGIData(UniversalCameraData cameraData)
         {
             // Get SSGI volume settings
@@ -138,13 +147,12 @@ namespace Illusion.Rendering
                 return;
 
             _needDenoise = volume.denoise.value;
-            _screenWidth = cameraData.cameraTargetDescriptor.width;
-            _screenHeight = cameraData.cameraTargetDescriptor.height;
+            var descriptor = cameraData.cameraTargetDescriptor;
+            _screenSize = new Vector2Int(descriptor.width, descriptor.height);
             _halfResolution = volume.halfResolution.value;
-
-            int resolutionDivider = _halfResolution ? 2 : 1;
-            _rtWidth = (int)_screenWidth / resolutionDivider;
-            _rtHeight = (int)_screenHeight / resolutionDivider;
+            var signalSize = _halfResolution ? HalfSize(_screenSize) : _screenSize;
+            _rtWidth = signalSize.x;
+            _rtHeight = signalSize.y;
 
             // Configure probe volumes keyword
             if (volume.enableProbeVolumes.value && _rendererData.SampleProbeVolumes)
@@ -518,14 +526,14 @@ namespace Illusion.Rendering
                 passData.TemporalFilterCS = _temporalFilterCS;
                 passData.ValidateHistoryKernel = _validateHistoryKernel;
                 passData.HistoryValidity = historyValidity;
-                passData.PixelSpreadAngleTangent = GetPixelSpreadTangent(cameraData.camera.fieldOfView, (int)_screenWidth, (int)_screenHeight);
+                passData.PixelSpreadAngleTangent = GetPixelSpreadTangent(cameraData.camera.fieldOfView, _screenSize.x, _screenSize.y);
                 passData.HistorySizeAndScale = historySizeAndScale;
-                passData.Width = (int)_screenWidth;
-                passData.Height = (int)_screenHeight;
+                passData.Width = _screenSize.x;
+                passData.Height = _screenSize.y;
                 passData.ViewCount = IllusionRendererData.MaxViewCount;
                 
                 // Create validation buffer
-                var validationDesc = new TextureDesc((int)_screenWidth, (int)_screenHeight, false, false)
+                var validationDesc = new TextureDesc(_screenSize.x, _screenSize.y, false, false)
                 {
                     colorFormat = GraphicsFormat.R8_UInt,
                     enableRandomWrite = true,
@@ -812,8 +820,8 @@ namespace Illusion.Rendering
                 passData.BilateralUpsampleCS = _bilateralUpsampleCS;
                 passData.UpsampleKernel = _bilateralUpsampleKernel;
                 passData.HalfScreenSize = new Vector4(_rtWidth, _rtHeight, 1.0f / _rtWidth, 1.0f / _rtHeight);
-                passData.Width = (int)_screenWidth;
-                passData.Height = (int)_screenHeight;
+                passData.Width = _screenSize.x;
+                passData.Height = _screenSize.y;
                 passData.ViewCount = IllusionRendererData.MaxViewCount;
                 
                 // Create full resolution output texture
@@ -986,7 +994,10 @@ namespace Illusion.Rendering
                     _denoiserInitialized = true;
                 }
 
-                float commonHistoryValidity = EvaluateCommonHistoryValidity(hasPreviousColor, hasHistoryDepth, hasHistoryNormal);
+                float commonHistoryValidity = ssgiState.ViewportSize == _screenSize
+                    ? EvaluateCommonHistoryValidity(hasPreviousColor, hasHistoryDepth, hasHistoryNormal)
+                    : 0.0f;
+                ssgiState.ViewportSize = _screenSize;
                 Vector4 historySizeAndScale = hasHistoryDepth
                     ? _rendererData.EvaluateRayTracingHistorySizeAndScale(historyDepthRT)
                     : Vector4.one;
@@ -996,33 +1007,22 @@ namespace Illusion.Rendering
                     depthPyramidTexture, normalTexture, historyDepthTexture,
                     motionVectorTexture, commonHistoryValidity, historySizeAndScale);
                 
-                // Allocate first history buffer
-                float scaleFactor = _halfResolution ? 0.5f : 1.0f;
+                float resolutionMultiplier = _halfResolution ? 0.5f : 1.0f;
                 var historyBuffer1 = _rendererData.GetCurrentFrameRT((int)IllusionFrameHistoryType.ScreenSpaceGlobalIllumination);
-                bool history0Reallocated = !Mathf.Approximately(scaleFactor, ssgiState.HistoryResolutionScale0) || historyBuffer1 == null;
+                bool history0Reallocated = ssgiState.HistoryResolutionScale0 != resolutionMultiplier || historyBuffer1 == null;
                 if (history0Reallocated)
-                {
-                    _rendererData.ReleaseHistoryFrameRT((int)IllusionFrameHistoryType.ScreenSpaceGlobalIllumination);
-                    var historyAllocator = new IllusionRendererData.CustomHistoryAllocator(
-                        new Vector2(scaleFactor, scaleFactor),
-                        GraphicsFormat.R16G16B16A16_SFloat,
-                        "IndirectDiffuseHistoryBuffer");
-                    historyBuffer1 = _rendererData.AllocHistoryFrameRT((int)IllusionFrameHistoryType.ScreenSpaceGlobalIllumination,
-                        historyAllocator.Allocator, 1);
-                }
+                    historyBuffer1 = ReallocateHistory(IllusionFrameHistoryType.ScreenSpaceGlobalIllumination, "IndirectDiffuseHistoryBuffer");
                 var historyTexture1 = renderGraph.ImportTexture(historyBuffer1);
                 float historyValidity0 = EvaluateSignalHistoryValidity(commonHistoryValidity, history0Reallocated,
                     ssgiState.HasHistory0State, ssgiState.LastHistory0FrameCount);
-                // A positive validity means reprojection can reuse the previous denoiser history.
                 ssgiState.History0ValidThisFrame = historyValidity0 > 0.0f;
 
-                float resolutionMultiplier = _halfResolution ? 0.5f : 1.0f;
                 var temporalOutput = RenderTemporalDenoisePass(renderGraph, cameraData,
                     giTexture, historyTexture1, depthPyramidTexture, validationTexture,
                     motionVectorTexture, exposureTexture, prevExposureTexture, resolutionMultiplier, historyValidity0);
                 ssgiState.HasHistory0State = true;
                 ssgiState.LastHistory0FrameCount = _rendererData.FrameCount;
-                ssgiState.HistoryResolutionScale0 = scaleFactor;
+                ssgiState.HistoryResolutionScale0 = resolutionMultiplier;
                 
                 // First spatial denoise pass
                 bool halfResFilter = volume.halfResolutionDenoiser.value;
@@ -1036,21 +1036,12 @@ namespace Illusion.Rendering
                 if (volume.secondDenoiserPass.value)
                 {
                     var historyBuffer2 = _rendererData.GetCurrentFrameRT((int)IllusionFrameHistoryType.ScreenSpaceGlobalIllumination2);
-                    bool history1Reallocated = !Mathf.Approximately(scaleFactor, ssgiState.HistoryResolutionScale1) || historyBuffer2 == null;
+                    bool history1Reallocated = ssgiState.HistoryResolutionScale1 != resolutionMultiplier || historyBuffer2 == null;
                     if (history1Reallocated)
-                    {
-                        _rendererData.ReleaseHistoryFrameRT((int)IllusionFrameHistoryType.ScreenSpaceGlobalIllumination2);
-                        var historyAllocator2 = new IllusionRendererData.CustomHistoryAllocator(
-                            new Vector2(scaleFactor, scaleFactor),
-                            GraphicsFormat.R16G16B16A16_SFloat,
-                            "IndirectDiffuseHistoryBuffer2");
-                        historyBuffer2 = _rendererData.AllocHistoryFrameRT((int)IllusionFrameHistoryType.ScreenSpaceGlobalIllumination2,
-                            historyAllocator2.Allocator, 1);
-                    }
+                        historyBuffer2 = ReallocateHistory(IllusionFrameHistoryType.ScreenSpaceGlobalIllumination2, "IndirectDiffuseHistoryBuffer2");
                     var historyTexture2 = renderGraph.ImportTexture(historyBuffer2);
                     float historyValidity1 = EvaluateSignalHistoryValidity(commonHistoryValidity, history1Reallocated,
                         ssgiState.HasHistory1State, ssgiState.LastHistory1FrameCount);
-                    // The second denoiser pass has its own history, so capture readiness tracks it separately.
                     ssgiState.History1ValidThisFrame = historyValidity1 > 0.0f;
 
                     temporalOutput = RenderTemporalDenoisePass(renderGraph, cameraData,
@@ -1058,7 +1049,7 @@ namespace Illusion.Rendering
                         motionVectorTexture, exposureTexture, prevExposureTexture, resolutionMultiplier, historyValidity1);
                     ssgiState.HasHistory1State = true;
                     ssgiState.LastHistory1FrameCount = _rendererData.FrameCount;
-                    ssgiState.HistoryResolutionScale1 = scaleFactor;
+                    ssgiState.HistoryResolutionScale1 = resolutionMultiplier;
                     
                     spatialOutput = RenderSpatialDenoisePass(renderGraph, cameraData,
                         temporalOutput, depthPyramidTexture, normalTexture,
