@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -41,13 +42,14 @@ namespace Illusion.Rendering.Editor
             changed |= Copy(PluginName, true);
             if (!changed)
                 return;
-            const string message = "IllusionRP updated its ray tracing native plugin, which loads before the graphics device. Restart the Editor to use it.";
-            if (Application.isBatchMode || !EditorUtility.DisplayDialog("IllusionRP", message, "Restart", "Later"))
+            const string message = "IllusionRP updated the ray tracing plugin. Restart the Editor to use the new version.";
+            if (Application.isBatchMode)
             {
-                IllusionLog.Warning($"Inline Ray Tracing: Updated the native plugin files in '{InstalledFolder}'. Restart the Editor so they load before the graphics device.");
+                IllusionLog.Warning(message);
                 return;
             }
-            if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            if (EditorUtility.DisplayDialog("IllusionRP", message, "Restart", "Later") &&
+                EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
                 EditorApplication.OpenProject(Directory.GetCurrentDirectory());
         }
 
@@ -58,16 +60,34 @@ namespace Illusion.Rendering.Editor
             if (!File.Exists(source))
                 return false;
             byte[] bytes = File.ReadAllBytes(source);
-            if (File.Exists(installed) && Equal(File.ReadAllBytes(installed), bytes))
+            bool installedExists = File.Exists(installed);
+            if (installedExists && bytes.AsSpan().SequenceEqual(File.ReadAllBytes(installed)))
                 return false;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(installed));
-                File.WriteAllBytes(installed, bytes);
+                string staged = FileUtil.GetUniqueTempPathInProject();
+                File.WriteAllBytes(staged, bytes);
+                if (installedExists)
+                {
+                    // Windows can rename a loaded DLL but not overwrite it. Keep the mapped image in Unity's Temp until exit.
+                    string backup = FileUtil.GetUniqueTempPathInProject();
+                    try
+                    {
+                        File.Replace(staged, installed, backup);
+                    }
+                    catch (IOException) when (!File.Exists(installed) && File.Exists(backup))
+                    {
+                        File.Move(backup, installed);
+                        throw;
+                    }
+                }
+                else
+                    File.Move(staged, installed);
             }
-            catch (IOException)
+            catch (IOException exception)
             {
-                IllusionLog.Warning($"Inline Ray Tracing: Could not update '{installed}' while the Editor uses it; close the Editor and copy it from '{SourceFolder + file}'.");
+                IllusionLog.Warning($"Inline Ray Tracing: Could not install '{file}': {exception.Message}");
                 return false;
             }
             AssetDatabase.ImportAsset(installed);
@@ -85,16 +105,6 @@ namespace Illusion.Rendering.Editor
                 importer.isPreloaded = editor;
                 importer.SaveAndReimport();
             }
-            return true;
-        }
-
-        private static bool Equal(byte[] a, byte[] b)
-        {
-            if (a.Length != b.Length)
-                return false;
-            for (int i = 0; i < a.Length; i++)
-                if (a[i] != b[i])
-                    return false;
             return true;
         }
     }

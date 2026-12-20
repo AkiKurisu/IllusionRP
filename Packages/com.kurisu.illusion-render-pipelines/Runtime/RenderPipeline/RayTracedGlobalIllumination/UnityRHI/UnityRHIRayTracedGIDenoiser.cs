@@ -54,7 +54,7 @@ namespace Illusion.Rendering.RayTracedGlobalIllumination.UnityRHI
         {
             if (_renderEvent == IntPtr.Zero)
                 _renderEvent = GetRenderEventAndDataFunc();
-            EntityId id = camera.GetEntityId();
+            var id = camera.GetEntityId();
             if (!_contexts.TryGetValue(id, out var context))
             {
                 context = new CameraContext();

@@ -56,7 +56,7 @@ namespace Illusion.Rendering.PathTracing
             foreach (var light in collector.RectangleLights)
             {
                 if (light.areaSize.x <= 0 || light.areaSize.y <= 0) continue;
-                EntityId id = light.GetEntityId(); Active.Add(id);
+                var id = light.GetEntityId(); Active.Add(id);
                 if (!Entries.TryGetValue(id, out var entry) || !entry.Object || !entry.Renderer || !entry.Material)
                 {
                     if (entry != null) { Destroy(entry); Entries.Remove(id); }
@@ -86,8 +86,8 @@ namespace Illusion.Rendering.PathTracing
                 if (entry.Material.GetVector(EmissionColor) != emission) entry.Material.SetVector(EmissionColor, emission);
             }
             Stale.Clear();
-            foreach (EntityId id in Entries.Keys) if (!Active.Contains(id)) Stale.Add(id);
-            foreach (EntityId id in Stale) { Destroy(Entries[id]); Entries.Remove(id); }
+            foreach (var id in Entries.Keys) if (!Active.Contains(id)) Stale.Add(id);
+            foreach (var id in Stale) { Destroy(Entries[id]); Entries.Remove(id); }
         }
 
         private static void Destroy(Entry entry)

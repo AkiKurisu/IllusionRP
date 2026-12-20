@@ -31,7 +31,7 @@ namespace Illusion.Rendering.PRTGI
         public long Bytes { get; private set; }
 
         public PRTSectorResident(int index, PRTSectorData data, PRTRelightLightingSnapshot lights,
-            Dictionary<uint, PRTWorldShadowCacheEntry[]> saved)
+            Dictionary<EntityId, PRTWorldShadowCacheEntry[]> saved)
         {
             Index = index; Data = data;
             Surfels = Allocate(data.surfels, Surfel.Stride, "surfels");

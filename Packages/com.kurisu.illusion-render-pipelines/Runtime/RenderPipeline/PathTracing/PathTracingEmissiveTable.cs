@@ -76,7 +76,7 @@ namespace Illusion.Rendering.PathTracing
                 {
                     next.Add(new Batch
                     {
-                        Renderer = record.Renderer, Mesh = record.Mesh, RendererID = record.InstanceId, MeshID = record.Mesh.GetEntityId(),
+                        Renderer = record.Renderer, Mesh = record.Mesh, RendererID = record.RendererId, MeshID = record.MeshId,
                         InstanceIndex = instance, SubMesh = subMesh.SubMesh, IndexStart = subMesh.IndexStart, IndexCount = subMesh.IndexCount,
                         BaseVertex = subMesh.BaseVertex, RecordBase = recordCount, TriangleCount = subMesh.IndexCount / 3,
                         Emission = subMesh.Emission, Texture = subMesh.Texture, BaseMapST = subMesh.BaseMapST, TargetIndex = subMesh.TargetIndex

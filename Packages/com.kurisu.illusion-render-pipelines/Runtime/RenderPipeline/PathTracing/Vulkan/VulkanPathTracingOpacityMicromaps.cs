@@ -45,6 +45,9 @@ namespace Illusion.Rendering.PathTracing.Vulkan
 
         public void Issue(CommandBuffer cmd) => VulkanRTOpacityMicromaps.Build(cmd);
 
+        // The plugin only reads the bake buffers inside its build event, so there is nothing to wait for.
+        public void Drain() { }
+
         // A swapped program needs a TLAS bound, which exists once a scene build has been recorded.
         public bool CanBake => VulkanRTScene.HasBuilt && Program is { IsValid: true };
 

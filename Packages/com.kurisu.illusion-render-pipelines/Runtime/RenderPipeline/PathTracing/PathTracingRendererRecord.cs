@@ -29,12 +29,12 @@ namespace Illusion.Rendering.PathTracing
         public PathTracingRendererRecord(Renderer renderer)
         {
             Renderer = renderer;
-            InstanceId = renderer.GetEntityId();
+            RendererId = renderer.GetEntityId();
         }
 
         public Renderer Renderer { get; }
 
-        public EntityId InstanceId { get; }
+        public EntityId RendererId { get; }
 
         public Mesh Mesh;
 
@@ -46,7 +46,7 @@ namespace Illusion.Rendering.PathTracing
 
         public EntityId MeshId;
 
-        public uint ScatteringGroup;
+        public EntityId ScatteringGroup;
 
         public uint RenderingLayers;
 
@@ -73,7 +73,7 @@ namespace Illusion.Rendering.PathTracing
 
         private static readonly int CullId = Shader.PropertyToID("_Cull");
 
-        private static readonly HashSet<Shader> ReportedShaders = new();
+        private static readonly HashSet<EntityId> ReportedShaders = new();
 
         private readonly HashSet<EntityId> _checkedMaterials = new();
 
@@ -92,23 +92,20 @@ namespace Illusion.Rendering.PathTracing
             var group = renderer.GetComponentInParent<PathTracingScatteringGroup>();
             record.Mesh = mesh;
             record.FirstSubMesh = PathTracingRendererRecord.FirstSubMeshOf(renderer);
-            record.ScatteringGroup = unchecked((uint)(group ? group.GetEntityId() : record.InstanceId).GetHashCode());
+            var scatteringGroup = group ? group.GetEntityId() : record.RendererId;
             record.RenderingLayers = renderer.renderingLayerMask;
             record.CulledSubMeshes.Clear();
             record.MaterialSlots.Clear();
             record.EmissiveSubMeshes.Clear();
 
             bool hasBlock = renderer.HasPropertyBlock();
-            int hash = HashCode.Combine(mesh ? mesh.GetEntityId() : EntityId.None, record.FirstSubMesh, record.ScatteringGroup, record.RenderingLayers,
+            int hash = HashCode.Combine(mesh ? mesh.GetEntityId() : EntityId.None, record.FirstSubMesh, scatteringGroup, record.RenderingLayers,
                 renderer.shadowCastingMode, materials.Count);
             for (int slot = 0; slot < materials.Count; slot++)
             {
                 var material = materials[slot];
                 hash = HashCode.Combine(hash, material ? material.GetEntityId() : EntityId.None);
-                if (!material)
-                    continue;
-                ReportMissingPass(material);
-                if (!mesh)
+                if (!material || !mesh)
                     continue;
                 renderer.GetPropertyBlock(_slotBlock, slot);
                 var block = _slotBlock.isEmpty ? _rendererBlock : _slotBlock;
@@ -116,8 +113,9 @@ namespace Illusion.Rendering.PathTracing
                     hash = HashCode.Combine(hash, HashBlock(material, _rendererBlock), HashBlock(material, _slotBlock));
                 if (record.FirstSubMesh + slot < mesh.subMeshCount)
                 {
+                    ReportMissingPass(material);
                     uint indexStart = (uint)mesh.GetSubMesh(record.FirstSubMesh + slot).indexStart;
-                    var key = (material.GetEntityId(), block.isEmpty ? EntityId.None : record.InstanceId, _slotBlock.isEmpty ? -1 : slot);
+                    var key = (material.GetEntityId(), block.isEmpty ? EntityId.None : record.RendererId, _slotBlock.isEmpty ? -1 : slot);
                     var data = PathTracingMaterialTable.ReadMaterial(material, block);
                     record.MaterialSlots.Add(new PathTracingMaterialSlot { Key = key, IndexStart = indexStart, Data = data });
                     hash = HashCode.Combine(hash, key, indexStart, data.IoR, data.AttenuationColor, data.AttenuationDistance, data.Flags);
@@ -136,7 +134,8 @@ namespace Illusion.Rendering.PathTracing
                         emissive.BaseMapST, emissive.TargetIndex);
                 }
             }
-            bool changed = hash != record.Hash;
+            bool changed = hash != record.Hash || scatteringGroup != record.ScatteringGroup;
+            record.ScatteringGroup = scatteringGroup;
             record.Hash = hash;
             record.Dirty = false;
             return changed;
@@ -162,7 +161,8 @@ namespace Illusion.Rendering.PathTracing
         private void ReportMissingPass(Material material)
         {
             if (!_checkedMaterials.Add(material.GetEntityId()) || !material.shader
-                || PathTracingPass.HasMaterialPass(material) || !ReportedShaders.Add(material.shader))
+                || PathTracingRuntimeMaterials.Find(material) >= 0
+                || PathTracingPass.HasMaterialPass(material) || !ReportedShaders.Add(material.shader.GetEntityId()))
                 return;
             IllusionLog.Warning($"Path Tracing: Shader '{material.shader.name}' has no {PathTracingPass.MaterialPassName} pass and renders as a diagnostic surface.", material);
         }

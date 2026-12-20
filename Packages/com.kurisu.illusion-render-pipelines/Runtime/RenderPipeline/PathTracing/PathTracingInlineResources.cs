@@ -3,9 +3,13 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 
 namespace Illusion.Rendering.PathTracing
 {
+#if UNITY_EDITOR
+    [UnityEditor.InitializeOnLoad]
+#endif
     internal static class PathTracingInlineResources
     {
         public const int DefaultTextureCount = 6;
@@ -33,7 +37,6 @@ namespace Illusion.Rendering.PathTracing
         }
 
         private static IPathTracingInlineResourceTable s_Table;
-        private static bool s_Created;
         private static readonly Stack<int> s_Free = new();
         private static readonly List<int> s_Released = new();
         private static readonly Queue<(int[] Slots, PathTracingGpuMark Mark)> s_Pending = new();
@@ -49,10 +52,56 @@ namespace Illusion.Rendering.PathTracing
 
         public static int Generation { get; private set; }
 
-#if UNITY_EDITOR
+        internal static event Action TableReleased;
+
         static PathTracingInlineResources()
         {
-            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += () => s_Table?.Dispose();
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
+            Application.quitting += ReleaseTable;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += Suspend;
+#endif
+        }
+
+        private static void OnSceneUnloaded(Scene scene) => ReleaseTable();
+
+        private static void ReleaseTable()
+        {
+            RenderPipelineManager.endContextRendering -= Reclaim;
+            if (s_Table == null)
+                return;
+
+            s_Table.Dispose();
+            s_Table = null;
+            s_Capacity = s_NextSlot = s_PendingSlots = 0;
+            s_OverflowReported = false;
+            s_Pending.Clear();
+            s_Released.Clear();
+            s_Free.Clear();
+            s_Textures.Clear();
+            s_SlotTextures.Clear();
+            s_Meshes.Clear();
+            s_Changed.Clear();
+            s_ChangedMeshes.Clear();
+            TableReleased?.Invoke();
+        }
+
+#if UNITY_EDITOR
+        internal static bool Suspended { get; private set; }
+
+        private static void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
+        {
+            if (state is UnityEditor.PlayModeStateChange.ExitingPlayMode or UnityEditor.PlayModeStateChange.ExitingEditMode)
+                Suspend();
+            else if (s_Table == null)
+                Suspended = false;
+        }
+
+        private static void Suspend()
+        {
+            Suspended = true;
+            ReleaseTable();
         }
 #endif
 
@@ -60,6 +109,10 @@ namespace Illusion.Rendering.PathTracing
         {
             get
             {
+#if UNITY_EDITOR
+                if (Suspended)
+                    return false;
+#endif
                 EnsureCreated();
                 return s_Capacity > 0;
             }
@@ -67,13 +120,12 @@ namespace Illusion.Rendering.PathTracing
 
         private static void EnsureCreated()
         {
-            if (s_Created)
+            if (s_Table != null)
                 return;
             s_Table = PathTracingInlineBackend.Create();
             if (s_Table == null)
                 return;
-            s_Created = true;
-            s_Capacity = s_Table?.Capacity ?? 0;
+            s_Capacity = s_Table.Capacity;
             if (s_Capacity <= DefaultTextureCount)
             {
                 s_Capacity = 0;
@@ -95,7 +147,7 @@ namespace Illusion.Rendering.PathTracing
             if (!IsAvailable)
                 return;
             s_Changed.Clear();
-            foreach ((EntityId id, TextureEntry entry) in s_Textures)
+            foreach (var (id, entry) in s_Textures)
             {
                 // Render textures change with every render and the table holds their resources while registered.
                 if (!entry.Texture || entry.Texture is RenderTexture)
@@ -103,7 +155,7 @@ namespace Illusion.Rendering.PathTracing
                 if (entry.Texture.updateCount != entry.UpdateCount)
                     s_Changed.Add(id);
             }
-            foreach (EntityId id in s_Changed)
+            foreach (var id in s_Changed)
             {
                 TextureEntry entry = s_Textures[id];
                 entry.UpdateCount = entry.Texture.updateCount;
@@ -128,7 +180,7 @@ namespace Illusion.Rendering.PathTracing
         {
             if (!texture || texture.dimension != TextureDimension.Tex2D || !IsAvailable)
                 return -1;
-            EntityId id = texture.GetEntityId();
+            var id = texture.GetEntityId();
             if (s_Textures.TryGetValue(id, out TextureEntry entry))
             {
                 entry.References++;
@@ -147,17 +199,6 @@ namespace Illusion.Rendering.PathTracing
             return slot;
         }
 
-        public static void ReleaseTexture(Texture texture, int frame)
-        {
-            if (!texture || !s_Textures.TryGetValue(texture.GetEntityId(), out TextureEntry entry))
-                return;
-            if (--entry.References > 0)
-                return;
-            Release(entry.Slot, frame);
-            s_SlotTextures.Remove(entry.Slot);
-            s_Textures.Remove(texture.GetEntityId());
-        }
-
         public static void ReleaseTexture(EntityId textureId, int frame)
         {
             if (!s_Textures.TryGetValue(textureId, out TextureEntry entry) || --entry.References > 0)
@@ -170,9 +211,9 @@ namespace Illusion.Rendering.PathTracing
         public static bool TryGetTextureContent(int slot, out int content)
         {
             content = slot;
-            if (slot < DefaultTextureCount)
+            if ((uint)slot < DefaultTextureCount)
                 return true;
-            if (!s_SlotTextures.TryGetValue(slot, out EntityId id) || !s_Textures.TryGetValue(id, out TextureEntry entry) || !entry.Texture ||
+            if (!s_SlotTextures.TryGetValue(slot, out var id) || !s_Textures.TryGetValue(id, out TextureEntry entry) || !entry.Texture ||
                 entry.Texture is RenderTexture)
                 return false;
             content = HashCode.Combine(id, entry.UpdateCount, entry.Resource);
@@ -185,7 +226,7 @@ namespace Illusion.Rendering.PathTracing
             indexSlot = -1;
             if (!mesh || !IsAvailable)
                 return false;
-            EntityId id = mesh.GetEntityId();
+            var id = mesh.GetEntityId();
             if (!s_Meshes.TryGetValue(id, out MeshEntry entry))
             {
                 entry = new MeshEntry { Mesh = mesh };
@@ -312,7 +353,11 @@ namespace Illusion.Rendering.PathTracing
 
         private static void Release(int slot, int frame)
         {
-            if (slot < DefaultTextureCount)
+#if UNITY_EDITOR
+            if (Suspended)
+                return;
+#endif
+            if (s_Table == null || slot < DefaultTextureCount)
                 return;
             s_Table.Retire(slot);
             if (s_PendingSlots++ == 0)

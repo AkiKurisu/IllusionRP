@@ -94,8 +94,7 @@ void BILATERAL_UPSAMPLE(uint3 currentCoord : SV_DispatchThreadID,
     // Make sure all values are loaded in LDS by now.
     GroupMemoryBarrierWithGroupSync();
 
-    // If out of bounds, discard
-    if (any(currentCoord.xy > uint2(_ScreenSize.xy)))
+    if (any(currentCoord.xy >= uint2(_ScreenSize.xy)))
         return;
 
     // Read the depth value as early as possible and use it as late as possible

@@ -88,8 +88,10 @@ namespace Illusion.Rendering
         {
             if (!material || !material.shader)
                 return NoEvaluator;
+            int runtime = PathTracing.PathTracingRuntimeMaterials.Find(material);
+            if (runtime >= 0) return Evaluators.Length + runtime;
             EnsureLookup();
-            EntityId shaderId = material.shader.GetEntityId();
+            var shaderId = material.shader.GetEntityId();
             if (!_passKeywords.TryGetValue(shaderId, out HashSet<string> passKeywords))
                 passKeywords = null;
             var enabled = new List<string>();

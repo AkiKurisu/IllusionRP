@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.4 |
+| Version | 1.4.6 |
 | Status | Living |
-| Date | 2026-10-25 |
+| Date | 2026-12-19 |
 
 Core design principles, rendering flows and source workflows for IllusionRP. These specifications explain how the system fits together and the behaviors that changes must preserve.
 

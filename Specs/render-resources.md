@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.4 |
+| Version | 1.4.6 |
 | Status | Living |
-| Date | 2026-12-05 |
+| Date | 2026-12-20 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Area Lights](area-lights.md), [Ray Tracing Scene](ray-tracing-scene.md) |
 
 IllusionRP resources connect producers, material consumers and temporal rendering. [Rendering Pipeline](rendering-pipeline.md) owns frame order; feature specifications own the meaning of their outputs.
@@ -16,7 +16,7 @@ IllusionRP resources connect producers, material consumers and temporal renderin
 | URP frame data | URP owns camera attachments and frame handles. IllusionRP declares access and replaces published handles only at an explicit pipeline boundary. |
 | Transient intermediates | Owned by one recorded feature chain and released with the frame. |
 | Renderer-level targets | Owned by the allocating pass or renderer data, reused across sequential cameras and resized to the current target. They are not history. |
-| Per-camera history | Belongs exclusively to one camera and survives only while valid for that camera. |
+| Per-camera history | Belongs exclusively to one camera and survives only while valid for that camera. Allocation, lookup and release use the same full camera identity. |
 | Persistent tables and atlases | Owned by the producing feature; shared tables have shared lifetime ownership. |
 | Global publication | Exposes an output to shaders without transferring ownership or establishing execution dependencies. |
 
@@ -50,7 +50,7 @@ Host shadow state is read through a compile-time typed bridge within its owning 
 
 ## Depth
 
-- Opaque effects pair depth with matching opaque normals, motion and visibility. Their pyramid is built before transparent depth is added.
+- Opaque effects pair depth with matching opaque normals, motion and visibility. Their pyramid is built from resolved opaque depth before transparent depth is added and remains single-sampled even when the camera uses MSAA.
 - Screen-space shadows and subsurface scattering retain the pre-transparent depth when a transparent depth chain exists.
 - Transparent post-depth is published only at the boundary defined by [Transparency](transparency.md).
 - Replacing camera depth updates both frame data and shader publication; neither may refer to a different surface set.
@@ -67,7 +67,7 @@ When subpixel morphological antialiasing is selected, the color published by vol
 
 A disabled feature publishes its defined neutral input or disables its consumer mode. SSR and refraction use black; area lights use an empty light set; PRT uses an empty publication; wet state resets for every camera. A previous camera's result is never a fallback.
 
-Reflection cameras use neutral exposure and own no exposure history. On a post-processing history reset, automatic exposure starts from neutral exposure and adjusts the current camera color consistently. Earlier results may be retained only as explicitly supported, valid history.
+Reflection cameras do not build an opaque depth pyramid. They skip screen-space ambient occlusion and publish full visibility instead of sampling another camera's result. They use neutral exposure and own no exposure history. On a post-processing history reset, automatic exposure starts from neutral exposure and adjusts the current camera color consistently. Earlier results may be retained only as explicitly supported, valid history.
 
 ## History
 
@@ -76,6 +76,8 @@ Color, exposure, SSR, SSGI, ray traced global illumination, depth/normal and scr
 History sizing follows the camera target; shrinking resets storage to the new size. Frame-local readiness is reset without pretending persistent contents are newly produced. First-frame and post-processing resets cannot reproject through an unrelated previous camera state. Sampling must not introduce read-write feedback within a frame.
 
 Temporal readiness reporting distinguishes missing camera state, warmup and invalid histories. Its result does not imply that exposure adaptation or every other history source has converged. Camera destruction, prolonged inactivity and renderer disposal release history. [Offscreen Capture](offscreen-capture.md) defines the lifetime of the capture-local color input.
+
+Half-resolution SSGI covers every two-by-two pixel block, including partial blocks at the right and bottom edges. Both denoising histories match the signal extent. A stationary sample reprojects to its own texel center, and a viewport size change invalidates both histories.
 
 ### History color
 
@@ -92,5 +94,7 @@ Global publication is a producer/consumer contract, not resource ownership. CPU 
 Compute paths require renderer preference, runtime permission and device support. Any asynchronous producer must synchronize through declared resource dependencies, never through global publication alone.
 
 ## Release
+
+In the Editor, a feature releases its passes and subscriptions when Unity disables it, even if URP initialized it on an inactive asset without constructing a renderer. URP releases global constant buffers at pipeline shutdown. Recreating or disposing of a feature must not invalidate another renderer's bindings.
 
 The allocator owns release of persistent targets, buffers, materials, native storage and subscriptions. Renderer disposal releases camera states and neutral resources. Camera-specific backend contexts are released with their camera or backend. Pending asynchronous work remains owned until completion and cannot access disposed state.

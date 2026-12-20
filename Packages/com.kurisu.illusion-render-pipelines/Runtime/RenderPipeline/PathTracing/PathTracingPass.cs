@@ -220,7 +220,7 @@ namespace Illusion.Rendering.PathTracing
                 _contexts.Clear();
             }
 #endif
-            EntityId id = camera.GetEntityId();
+            var id = camera.GetEntityId();
             if (!_contexts.TryGetValue(id, out var context))
             {
                 context = new PathTracingCameraContext();
@@ -238,7 +238,7 @@ namespace Illusion.Rendering.PathTracing
                 if (PathTracingFrame.Index - pair.Value.LastUsedFrame > ContextReleaseFrames)
                     _expired.Add(pair.Key);
             }
-            foreach (EntityId id in _expired)
+            foreach (var id in _expired)
             {
                 _contexts[id].Dispose();
                 _contexts.Remove(id);

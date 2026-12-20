@@ -78,6 +78,9 @@ void BILATERAL_FILTER(uint3 dispatchThreadId : SV_DispatchThreadID, uint2 groupT
 
     // Fetch the current pixel coordinate
     uint2 currentCoord = groupId * DIFFUSE_DENOISER_TILE_SIZE + groupThreadId;
+    if (any(currentCoord * _DenoiserResolutionMultiplierVals.y >= _ScreenSize.xy))
+        return;
+
     uint2 sourceCoord = (uint2)(currentCoord * _DenoiserResolutionMultiplierVals.y);
 
     // Read the central position
@@ -146,7 +149,7 @@ void BILATERAL_FILTER(uint3 dispatchThreadId : SV_DispatchThreadID, uint2 groupT
 
         // Tap the data for this pixel
         // Not all pixels can be fetched (only the 2x2 representative)
-        uint2 tapCoord = (nDC * _ScreenSize.xy);
+        uint2 tapCoord = min((uint2)(nDC * _ScreenSize.xy), (uint2)_ScreenSize.xy - 1u);
         uint2 lowResTapCoord = (tapCoord) * _DenoiserResolutionMultiplierVals.x;
 
         // Fetch the corresponding data
@@ -200,7 +203,8 @@ groupshared float gs_cacheDepth[GATHER_REGION_SIZE_2];
 
 void FillGatherDataLDS(uint groupIndex, uint2 pixelCoord)
 {
-    int2 sampleCoord = int2(clamp(pixelCoord.x, 0, _ScreenSize.x - 1), clamp(pixelCoord.y, 0, _ScreenSize.y - 1));
+    uint2 signalSize = (uint2)ceil(_ScreenSize.xy * _DenoiserResolutionMultiplierVals.xx);
+    uint2 sampleCoord = min(pixelCoord, signalSize - 1u);
 #ifdef SINGLE_CHANNEL
     gs_cacheLuminance[groupIndex] = LOAD_TEXTURE2D_X(_DenoiseInputTexture, sampleCoord).x;
 #else
@@ -229,6 +233,8 @@ void GATHER_FILTER(uint3 centerCoord : SV_DispatchThreadID, int groupIndex : SV_
 
     // Make sure all values are loaded in LDS by now.
     GroupMemoryBarrierWithGroupSync();
+    if (any(centerCoord.xy * _DenoiserResolutionMultiplierVals.y >= _ScreenSize.xy))
+        return;
 
     // Read the high res depth
     int outputIdx = OffsetToLDSAdress(groupThreadId, int2(0, 0));

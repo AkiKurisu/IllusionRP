@@ -1,5 +1,5 @@
-#ifndef SCREEN_SPACE_REFLECTION_INCLUDED
-#define SCREEN_SPACE_REFLECTION_INCLUDED
+#ifndef ILLUSION_SCREEN_SPACE_REFLECTION_INCLUDED
+#define ILLUSION_SCREEN_SPACE_REFLECTION_INCLUDED
 
 #include "Packages/com.kurisu.illusion-render-pipelines/Shaders/ScreenSpaceLighting/ScreenSpaceReflectionCommon.hlsl"
 
@@ -138,4 +138,4 @@ half4 FragSSRReprojection(Varyings input) : SV_Target
     return ScreenSpaceReflectionReprojection(positionSS);
 }
 #endif // defined(SSR_REPROJECT)
-#endif // defined(SCREEN_SPACE_REFLECTION_INCLUDED)
+#endif // defined(ILLUSION_SCREEN_SPACE_REFLECTION_INCLUDED)

@@ -15,6 +15,7 @@ namespace Illusion.Rendering.PathTracing.UnityRHI
         [DllImport(Plugin)] private static extern ulong UnityRhiGetGpuVirtualAddress(IntPtr resource);
         [DllImport(Plugin)] private static extern IntPtr UnityRhiCreateOpacityMicromapArray(IntPtr data, IntPtr descs, uint count, uint level, uint format);
         [DllImport(Plugin)] private static extern void UnityRhiReleaseOpacityMicromapArray(IntPtr array);
+        [DllImport(Plugin)] private static extern int UnityRhiDrainOpacityMicromapsAfterIdle();
         [DllImport(Plugin)] private static extern void UnityRhiAttachOpacityMicromap(ulong indexAddress, uint indexCount, IntPtr array, IntPtr indices);
         [DllImport(Plugin)] private static extern void UnityRhiDetachOpacityMicromap(ulong indexAddress, uint indexCount);
 
@@ -51,5 +52,13 @@ namespace Illusion.Rendering.PathTracing.UnityRHI
         public void Detach(ulong indexAddress, uint indexCount) => UnityRhiDetachOpacityMicromap(indexAddress, indexCount);
 
         public void Issue(CommandBuffer cmd) => cmd.IssuePluginEvent(_callback, _event);
+
+        public void Drain()
+        {
+            if (!global::UnityRhi.RhiCore.WaitForGpuIdle())
+                throw new InvalidOperationException("Cannot release opacity micromap buffers before GPU completion.");
+            if (UnityRhiDrainOpacityMicromapsAfterIdle() == 0)
+                throw new InvalidOperationException("The native backend still references opacity micromap buffers.");
+        }
     }
 }

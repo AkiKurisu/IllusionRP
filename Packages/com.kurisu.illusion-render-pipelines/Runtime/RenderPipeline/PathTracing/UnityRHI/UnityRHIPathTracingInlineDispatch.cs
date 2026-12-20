@@ -13,6 +13,9 @@ namespace Illusion.Rendering.PathTracing.UnityRHI
             {
                 foreach (var material in program.Materials)
                     _program.AddMaterial(material.Code.bytes, material.ClosestHit);
+                if (program.Materials.Length > 0)
+                    foreach (var module in PathTracingRuntimeMaterials.Modules)
+                        _program.AddMaterial(module.Code, module.Entry);
                 _program.AddLibrary(program.Coverage.bytes);
             }
             catch { _program.Dispose(); throw; }

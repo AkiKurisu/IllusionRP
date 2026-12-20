@@ -148,6 +148,17 @@ namespace Illusion.Rendering
 
         public TextureHandle PostDepthTexture;
 
+        internal static TextureHandle GetOpaqueStencil(ContextContainer frameData)
+        {
+            var depth = frameData.GetDepthWriteTextureHandle();
+            if (!frameData.Contains<TransparentDepthData>())
+                return depth;
+
+            // Transparent depth copies depth only. A primed depth attachment still owns its stencil.
+            var transparent = frameData.Get<TransparentDepthData>();
+            return depth == transparent.PostDepthTexture ? transparent.PreDepthTexture : depth;
+        }
+
         public override void Reset()
         {
             PreDepthTexture = TextureHandle.nullHandle;
@@ -398,6 +409,7 @@ namespace Illusion.Rendering
         // Persistent history fields remain owned by each feature pass.
         internal struct SsgiHistoryState
         {
+            public Vector2Int ViewportSize;
             public float HistoryResolutionScale0;
             public float HistoryResolutionScale1;
             public bool HasHistory0State;

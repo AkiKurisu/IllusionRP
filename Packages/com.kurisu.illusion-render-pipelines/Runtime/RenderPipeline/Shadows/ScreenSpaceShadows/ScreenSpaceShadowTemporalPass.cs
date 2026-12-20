@@ -472,7 +472,7 @@ namespace Illusion.Rendering.Shadows
 
             Vector3 currentMainLightDirection = lightData.visibleLights[mainLightIndex].light.transform.forward;
             Light currentPerObjectLight = perObjectShadowLight.VisibleLight.light;
-            EntityId currentPerObjectLightId = currentPerObjectLight ? currentPerObjectLight.GetEntityId() : EntityId.None;
+            var currentPerObjectLightId = currentPerObjectLight ? currentPerObjectLight.GetEntityId() : EntityId.None;
             Vector3 currentPerObjectLightDirection = currentPerObjectLight
                 ? currentPerObjectLight.transform.forward
                 : Vector3.zero;

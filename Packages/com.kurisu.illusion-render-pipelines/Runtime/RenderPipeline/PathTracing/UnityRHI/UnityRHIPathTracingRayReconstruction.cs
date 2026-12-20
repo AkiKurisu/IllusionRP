@@ -35,7 +35,7 @@ namespace Illusion.Rendering.PathTracing.UnityRHI
 
         public void Record(RenderGraph renderGraph, Camera camera, in PathTracingRayReconstructionInputs inputs, bool resetHistory)
         {
-            EntityId id = camera.GetEntityId();
+            var id = camera.GetEntityId();
             if (!_contexts.TryGetValue(id, out var context))
             {
                 context = new CameraContext(camera.name);

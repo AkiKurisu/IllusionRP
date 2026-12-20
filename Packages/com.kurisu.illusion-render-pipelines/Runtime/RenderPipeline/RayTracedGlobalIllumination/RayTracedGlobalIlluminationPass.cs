@@ -835,7 +835,7 @@ namespace Illusion.Rendering
             in RayTracedGIView view, int width, int height)
         {
             var resourceData = frameData.Get<UniversalResourceData>();
-            var stencil = frameData.GetDepthWriteTextureHandle();
+            var stencil = TransparentDepthData.GetOpaqueStencil(frameData);
             if (!stencil.IsValid())
                 return;
             var transparentDepth = frameData.Contains<TransparentDepthData>() ? frameData.Get<TransparentDepthData>() : null;
@@ -1204,7 +1204,7 @@ namespace Illusion.Rendering
 
         private RayTracedGlobalIlluminationContext GetContext(Camera camera)
         {
-            EntityId id = camera.GetEntityId();
+            var id = camera.GetEntityId();
             if (!_contexts.TryGetValue(id, out var context))
             {
                 context = new RayTracedGlobalIlluminationContext();
@@ -1237,7 +1237,7 @@ namespace Illusion.Rendering
                 if (retirement.HasValue ? retirement.Value.Passed : PathTracingFrame.Index - pair.Value.LastUsedFrame > ContextReleaseFrames)
                     _expired.Add(pair.Key);
             }
-            foreach (EntityId id in _expired)
+            foreach (var id in _expired)
             {
                 var context = _contexts[id];
                 _denoiser?.Release(id, gpuCompleted: context.Retirement.HasValue);

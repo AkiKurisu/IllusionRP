@@ -16,7 +16,7 @@ namespace Illusion.Rendering.PRTGI
         internal PRTRelightLightingSnapshot Capture(PRTProbeVolumeAsset asset, bool enableShadows, bool fragmentBias)
         {
             var bounds = asset.GeometryBounds;
-            var sceneLights = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.InstanceID);
+            var sceneLights = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             var lights = new List<PRTWorldLightSnapshot>();
             var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             bool useLayers = pipeline && pipeline.useRenderingLayers;
@@ -50,6 +50,7 @@ namespace Illusion.Rendering.PRTGI
                 lights.Add(new PRTWorldLightSnapshot
                 {
                     Source = light,
+                    LightId = light.GetEntityId(),
                     LocalToWorld = matrix,
                     ShadowLayers = shadowLayers,
                     ShadowNear = light.shadowNearPlane,
@@ -65,16 +66,16 @@ namespace Illusion.Rendering.PRTGI
                         Attenuation = attenuation,
                         RenderingLayers = renderingLayers,
                         ObjectLayers = unchecked((uint)light.cullingMask),
-                        LightId = unchecked((uint)light.GetEntityId().GetHashCode()),
                         Flags = (enableShadows && light.shadows != LightShadows.None && light.shadowStrength > 0 ? 1u : 0u)
                             | (useLayers ? 4u : 0u)
                     }
                 });
             }
+            lights.Sort(static (a, b) => a.LightId.CompareTo(b.LightId));
             for (int i = 0; i < lights.Count; i++)
             {
                 var item = lights[i];
-                EntityId id = item.Source.GetEntityId();
+                var id = item.LightId;
                 int shadowHash = HashCode.Combine(fragmentBias, item.LocalToWorld, item.ShadowLayers,
                     item.Gpu.ObjectLayers, item.ShadowNear, item.DepthBias, item.NormalBias,
                     HashCode.Combine(item.Gpu.PositionType.w, item.SpotAngle, item.Gpu.DirectionRange.w, item.CastsShadows));

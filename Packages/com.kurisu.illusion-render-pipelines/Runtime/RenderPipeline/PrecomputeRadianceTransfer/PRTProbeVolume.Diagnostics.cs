@@ -34,7 +34,7 @@ namespace Illusion.Rendering.PRTGI
         private bool _globalStatsPending, _hasGlobalStatsFrame;
         private uint _globalStatsFrame, _globalStatsEpoch;
         private string _globalPreviewName;
-        private int _globalPreviewId;
+        private EntityId _globalPreviewId;
 
         internal void UpdateShadowCacheStats(AsyncGPUReadbackRequest request)
         {
@@ -55,7 +55,7 @@ namespace Illusion.Rendering.PRTGI
                 frame - _globalStatsFrame >= (uint)Mathf.Max(1, shadowCacheStatsReadbackInterval));
         }
 
-        internal void BeginWorldShadowStats(uint epoch, uint frame, string name, int id)
+        internal void BeginWorldShadowStats(uint epoch, uint frame, string name, EntityId id)
         {
             _globalStatsPending = true;
             _hasGlobalStatsFrame = true;
@@ -131,7 +131,7 @@ namespace Illusion.Rendering.PRTGI
             LatestShadowCacheStats = default;
             LatestShadowCacheGlobalStats = LatestShadowCacheWindowStats = default;
             ShadowPreviewLightName = null;
-            ShadowPreviewLightId = 0;
+            ShadowPreviewLightId = EntityId.None;
         }
     }
 }

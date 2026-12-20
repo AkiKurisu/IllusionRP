@@ -15,7 +15,7 @@ namespace Illusion.Rendering.PathTracing
         private readonly List<Light> _sceneLights = new();
         private readonly List<Light> _rectangles = new();
         private readonly Dictionary<EntityId, int> _targetIndices = new();
-        private readonly Comparison<Light> _byInstanceId = (a, b) => a.GetEntityId().CompareTo(b.GetEntityId());
+        private readonly Comparison<Light> _byEntityId = (a, b) => a.GetEntityId().CompareTo(b.GetEntityId());
         public readonly List<PolymorphicLightInfo> Lights = new();
         public readonly List<PolymorphicLightInfoEx> LightsEx = new();
         public readonly List<EntityId> LightIds = new();
@@ -40,7 +40,7 @@ namespace Illusion.Rendering.PathTracing
             _collectedPerObjectLayers = perObjectLayers;
             _sceneLights.Clear();
             _sceneLights.AddRange(Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None));
-            _sceneLights.Sort(_byInstanceId);
+            _sceneLights.Sort(_byEntityId);
             Lights.Clear(); LightsEx.Clear(); LightIds.Clear(); DistantLights.Clear(); _rectangles.Clear();
             Targets.Clear(); _targetIndices.Clear();
             Targets.Add(PathTracingLightTarget.Everything);
@@ -75,7 +75,7 @@ namespace Illusion.Rendering.PathTracing
                     case LightType.Spot:
                         AddTarget(light, renderingLayers);
                         var info = ConvertPunctual(light, out var extended);
-                        extended.UniqueID = (uint)light.GetEntityId().GetHashCode();
+                        extended.UniqueID = target; // Debug coloring only.
                         extended.TargetIndex = target;
                         Lights.Add(info); LightsEx.Add(extended); LightIds.Add(light.GetEntityId());
                         break;
@@ -95,7 +95,7 @@ namespace Illusion.Rendering.PathTracing
             int hash = HashCode.Combine(Lights.Count, DistantLights.Count, Targets.Count);
             foreach (var distant in DistantLights) hash = HashCode.Combine(hash, distant);
             foreach (var target in Targets) hash = HashCode.Combine(hash, target);
-            for (int i = 0; i < Lights.Count; i++) hash = HashCode.Combine(hash, Lights[i], LightsEx[i]);
+            for (int i = 0; i < Lights.Count; i++) hash = HashCode.Combine(hash, LightIds[i], Lights[i], LightsEx[i]);
             foreach (var rectangle in _rectangles)
                 hash = HashCode.Combine(hash, rectangle.GetEntityId(), rectangle.transform.localToWorldMatrix, rectangle.areaSize, RectangleRadiance(rectangle));
             Hash = hash;

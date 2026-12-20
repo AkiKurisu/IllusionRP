@@ -101,7 +101,8 @@ namespace Illusion.Rendering
             var cameraData = frameData.Get<UniversalCameraData>();
             // Create OIT buffers
             var desc = cameraData.cameraTargetDescriptor;
-            desc.msaaSamples = 1;
+            desc.msaaSamples = renderGraph.GetRenderTargetInfo(depthTarget).msaaSamples;
+            desc.bindMS = desc.msaaSamples > 1;
             desc.depthBufferBits = 0;
 
             // Accumulate buffer (ARGBFloat)
@@ -154,8 +155,7 @@ namespace Illusion.Rendering
             using (var builder = renderGraph.AddRasterRenderPass<OITPassData>("OIT Composite", out var passData, _compositeSampler))
             {
                 passData.CompositeMaterial = _compositeMat.Value;
-                passData.CameraData = cameraData;
-                passData.CompositeMaterial = _compositeMat.Value;
+                passData.Multisampled = desc.bindMS;
                 builder.SetInputAttachment(accumulateHandle, 0);
                 builder.SetInputAttachment(revealageHandle, 1);
                 builder.SetRenderAttachment(colorTarget, 0);
@@ -166,7 +166,7 @@ namespace Illusion.Rendering
             
                 builder.SetRenderFunc(static (OITPassData data, RasterGraphContext context) =>
                 {
-                    data.CompositeMaterial.EnableKeyword(IllusionShaderKeywords._ILLUSION_RENDER_PASS_ENABLED);
+                    CoreUtils.SetKeyword(data.CompositeMaterial, "_ILLUSION_OIT_MSAA", data.Multisampled);
                     Blitter.BlitTexture(context.cmd, data.ColorHandle, new Vector4(1, 1, 0, 0), data.CompositeMaterial, 0);
                 });
             }
@@ -180,6 +180,7 @@ namespace Illusion.Rendering
         private class OITPassData
         {
             internal TextureHandle ColorHandle;
+            internal bool Multisampled;
             internal Material CompositeMaterial;
             internal UniversalCameraData CameraData;
             internal RendererListHandle RendererListHdl;
