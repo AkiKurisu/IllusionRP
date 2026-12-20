@@ -312,7 +312,8 @@ namespace Illusion.Rendering.PathTracing
                             int c = a + num + 1;
                             int d = c + 1;
 
-                            if (sign > 0) triangles.AddRange(new[] { a, c, d, a, d, b });
+                            // Outward facing, like the cube this replaced.
+                            if (sign < 0) triangles.AddRange(new[] { a, c, d, a, d, b });
                             else triangles.AddRange(new[] { a, b, d, a, d, c });
                         }
                     }

@@ -73,14 +73,20 @@ namespace Illusion.Rendering.PathTracing
 
         public void Build(CommandBuffer cmd, int frame)
         {
-            if (_builtFrame != frame)
+            bool first = _builtFrame != frame;
+            if (first)
             {
                 _builtFrame = frame;
                 Inline.RecordOpacityMicromaps(cmd, _micromapShader);
-                if (Scene.AccelerationStructure == null)
-                    PathTracingScene.ExternalBuilder?.Build(cmd, Scene.Instances, Scene.LayerMask);
-                else
+                if (Scene.AccelerationStructure != null)
                     cmd.BuildRayTracingAccelerationStructure(Scene.AccelerationStructure);
+            }
+            // Worlds share the external builder's one scene, so a world that another one built over builds again.
+            if (Scene.AccelerationStructure == null && PathTracingScene.ExternalBuilder != null
+                && (first || PathTracingScene.ExternalSceneOwner != this))
+            {
+                PathTracingScene.ExternalSceneOwner = this;
+                PathTracingScene.ExternalBuilder.Build(cmd, Scene.Instances, Scene.LayerMask, Scene.LodParameters);
             }
             if (_gatherPending)
             {

@@ -22,7 +22,11 @@ namespace Illusion.Rendering
 
         internal static void Register(Func<IPathTracingInlineResourceTable> factory) => _factory = factory;
 
-        public static bool IsCompiled => _factory != null;
+        // Set by a backend whose package is installed for this editor's players, even when the editor's own device can't run it
+        // (a headless or D3D11 editor still generates programs and installs plugins for a D3D12 player).
+        internal static bool EditorAvailable;
+
+        public static bool IsCompiled => _factory != null || EditorAvailable;
 
         public static IPathTracingInlineResourceTable Create() => _factory?.Invoke();
     }

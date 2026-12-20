@@ -37,9 +37,9 @@ namespace Illusion.Rendering
 
       public string ComputeExtension => ".compute";
 
-      public string[] Extensions => new[] { OutputHlslExtension, ComputeExtension };
+      public string[] Extensions => new[] { ".bytes", OutputHlslExtension, ComputeExtension };
 
-      public GraphicsDeviceType Graphics => GraphicsDeviceType.Vulkan;
+      public GraphicsDeviceType Graphics => GraphicsDeviceType.Direct3D12;
     }
 
     public static IBackend _currentBackend;
@@ -53,9 +53,24 @@ namespace Illusion.Rendering
       }
     }
 
-    public static bool IsCurrentBackendFile(string path)
+#if UNITY_EDITOR
+    // What this editor generates: SPIR-V on Linux and DXIL elsewhere, whichever graphics API the editor itself runs on.
+    private static IBackend _generationBackend;
+    public static IBackend GenerationBackend =>
+      _generationBackend ??= Application.platform == RuntimePlatform.LinuxEditor ? new Vulkan() : new D3D12();
+#endif
+
+    public static bool IsCurrentBackendFile(string path) => IsBackendFile(CurrentBackend, path);
+
+    // The D3D12 extensions are suffixes of the Vulkan ones, so Vulkan files are told apart first.
+    public static bool IsBackendFile(IBackend backend, string path)
     {
-      foreach (string ext in CurrentBackend.Extensions)
+      bool vulkanFile = false;
+      foreach (string ext in new Vulkan().Extensions)
+        vulkanFile |= path.EndsWith(ext, StringComparison.OrdinalIgnoreCase);
+      if (backend is Vulkan || vulkanFile)
+        return backend is Vulkan && vulkanFile;
+      foreach (string ext in backend.Extensions)
         if (path.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
           return true;
       return false;

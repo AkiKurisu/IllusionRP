@@ -104,6 +104,7 @@ namespace Illusion.Rendering.PathTracing.Vulkan
 
             public void Build(CommandBuffer cmd, IReadOnlyList<PathTracingRendererRecord> records, IReadOnlyList<Matrix4x4> transforms)
             {
+                PathTracingScene.ExternalSceneOwner = null;
                 VulkanRTScene.Clear();
                 for (int i = 0; i < records.Count; i++)
                 {
@@ -118,8 +119,10 @@ namespace Illusion.Rendering.PathTracing.Vulkan
                 VulkanRTScene.Build(cmd);
             }
 
-            public void Build(CommandBuffer cmd, PathTracingInstanceTable table, int layerMask)
+            public void Build(CommandBuffer cmd, PathTracingInstanceTable table, int layerMask, LODParameters lod)
             {
+                UpdateLodGroups(table);
+                _activeLods.Clear();
                 VulkanRTScene.Clear();
                 IReadOnlyList<Renderer> renderers = table.Renderers;
                 for (int i = 0; i < renderers.Count; i++)
@@ -129,16 +132,25 @@ namespace Illusion.Rendering.PathTracing.Vulkan
                         continue;
                     if (renderer is not MeshRenderer || !renderer.TryGetComponent(out MeshFilter filter) || !filter.sharedMesh)
                         continue;
+                    // Skipped renderers keep their table index: it is the instance's custom index.
+                    if (!IsActiveLod(renderer, lod))
+                        continue;
                     Mesh mesh = filter.sharedMesh;
                     renderer.GetSharedMaterials(_materials);
-                    // A statically batched renderer draws only its range of the combined mesh, one sub-mesh per material slot.
+                    // One geometry per material slot that has a sub-mesh, the same set PathTracingInlineScene writes records for. A
+                    // statically batched renderer's slots are its range of the combined mesh.
                     int firstSubMesh = PathTracingRendererRecord.FirstSubMeshOf(renderer);
-                    int subMeshes = renderer.isPartOfStaticBatch ? _materials.Count : mesh.subMeshCount - firstSubMesh;
+                    int subMeshes = Mathf.Min(mesh.subMeshCount - firstSubMesh, _materials.Count);
+                    if (subMeshes <= 0)
+                        continue;
                     ulong opaque = 0;
                     for (int s = 0; s < subMeshes && s < 64; s++)
                     {
-                        Material material = s < _materials.Count ? _materials[s] : null;
-                        if (!material || material.renderQueue < (int)RenderQueue.AlphaTest)
+                        // Alpha testing by keyword counts whatever the queue, like PathTracingScene's culling config.
+                        Material material = _materials[s];
+                        if (!material || (material.renderQueue < (int)RenderQueue.AlphaTest &&
+                            !material.IsKeywordEnabled("_ALPHATEST_ON") && !material.IsKeywordEnabled("GEOM_TYPE_FROND") &&
+                            !material.IsKeywordEnabled("GEOM_TYPE_LEAF") && !material.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT")))
                             opaque |= 1ul << s;
                     }
                     // Dynamic Geometry means the mesh is rewritten at runtime: its BLAS is rebuilt every frame.
@@ -156,6 +168,75 @@ namespace Illusion.Rendering.PathTracing.Vulkan
                     VulkanRTScene.AddInstance(meshIndex, renderer.localToWorldMatrix, (uint)i, mask);
                 }
                 VulkanRTScene.Build(cmd);
+            }
+
+            // LODGroup leaves every level's renderer enabled, so the level the camera would draw is picked here.
+            private readonly Dictionary<Renderer, (LODGroup Group, uint Levels)> _lodRenderers = new();
+            private readonly Dictionary<LODGroup, float[]> _lodHeights = new();
+            private readonly Dictionary<LODGroup, int> _activeLods = new();
+            private PathTracingInstanceTable _lodTable;
+            private int _lodVersion = -1;
+
+            private void UpdateLodGroups(PathTracingInstanceTable table)
+            {
+                if (_lodTable == table && _lodVersion == table.Version)
+                    return;
+                _lodTable = table;
+                _lodVersion = table.Version;
+                _lodRenderers.Clear();
+                _lodHeights.Clear();
+                foreach (LODGroup group in UnityEngine.Object.FindObjectsByType<LODGroup>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                {
+                    LOD[] lods = group.GetLODs();
+                    var heights = new float[lods.Length];
+                    for (int level = 0; level < lods.Length; level++)
+                    {
+                        heights[level] = lods[level].screenRelativeTransitionHeight;
+                        if (level >= 32 || lods[level].renderers == null)
+                            continue;
+                        foreach (Renderer renderer in lods[level].renderers)
+                        {
+                            if (!renderer)
+                                continue;
+                            _lodRenderers.TryGetValue(renderer, out var entry);
+                            _lodRenderers[renderer] = (group, entry.Levels | 1u << level);
+                        }
+                    }
+                    _lodHeights[group] = heights;
+                }
+            }
+
+            private bool IsActiveLod(Renderer renderer, in LODParameters lod)
+            {
+                if (!_lodRenderers.TryGetValue(renderer, out var entry) || !entry.Group || !entry.Group.enabled)
+                    return true;
+                if (!_activeLods.TryGetValue(entry.Group, out int active))
+                {
+                    active = ActiveLod(entry.Group, _lodHeights[entry.Group], lod);
+                    _activeLods.Add(entry.Group, active);
+                }
+                return active >= 0 && active < 32 && (entry.Levels >> active & 1) != 0;
+            }
+
+            // Unity's selection: the group's height relative to the screen against each level's transition height. -1 is culled.
+            private static int ActiveLod(LODGroup group, float[] heights, in LODParameters lod)
+            {
+                Transform transform = group.transform;
+                Vector3 scale = transform.lossyScale;
+                float size = group.size * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+                float relative;
+                if (lod.isOrthographic)
+                    relative = size / (2f * Mathf.Max(lod.orthoSize, 1e-5f));
+                else
+                {
+                    float distance = Vector3.Distance(transform.TransformPoint(group.localReferencePoint), lod.cameraPosition);
+                    relative = size / (2f * Mathf.Max(distance, 1e-5f) * Mathf.Tan(lod.fieldOfView * 0.5f * Mathf.Deg2Rad));
+                }
+                relative *= QualitySettings.lodBias;
+                for (int level = 0; level < heights.Length; level++)
+                    if (relative >= heights[level])
+                        return Mathf.Min(Mathf.Max(level, QualitySettings.maximumLODLevel), heights.Length - 1);
+                return -1;
             }
         }
     }

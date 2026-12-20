@@ -72,9 +72,9 @@ namespace Illusion.Rendering.Editor
             .Any(feature => feature.isActive && (feature.pathTracing || feature.rayTracedGlobalIllumination));
 
 
-        public static string RegistryPath => OutputFolder + "/Resources/" + PathTracingBackend.CurrentBackend.ResourceName + ".asset";
-        public static string EvaluatorsPath => OutputFolder + "/PathTracingInlineEvaluators" + PathTracingBackend.CurrentBackend.OutputHlslExtension;
-        public static string AnyHitEvaluatorsPath => OutputFolder + "/PathTracingInlineAnyHitEvaluators" + (PathTracingBackend.CurrentBackend.OutputHlslExtension);
+        public static string RegistryPath => OutputFolder + "/Resources/" + PathTracingBackend.GenerationBackend.ResourceName + ".asset";
+        public static string EvaluatorsPath => OutputFolder + "/PathTracingInlineEvaluators" + PathTracingBackend.GenerationBackend.OutputHlslExtension;
+        public static string AnyHitEvaluatorsPath => OutputFolder + "/PathTracingInlineAnyHitEvaluators" + PathTracingBackend.GenerationBackend.OutputHlslExtension;
 
         public static void Generate(bool force)
         {
@@ -398,7 +398,7 @@ namespace Illusion.Rendering.Editor
             var existing = AssetDatabase.LoadAssetAtPath<PathTracingInlineRegistry>(RegistryPath);
             bool created = !existing;
             var registry = existing ? UnityEngine.Object.Instantiate(existing) : ScriptableObject.CreateInstance<PathTracingInlineRegistry>();
-            registry.name = PathTracingBackend.CurrentBackend.ResourceName;
+            registry.name = PathTracingBackend.GenerationBackend.ResourceName;
             if (created || force || registry.Hash != hash || registry.Evaluators.Length != units.Count)
             {
                 registry.Hash = hash;
@@ -473,11 +473,14 @@ namespace Illusion.Rendering.Editor
         {
             if (!IsEnabled || target != BuildTarget.StandaloneWindows64 && target != BuildTarget.StandaloneLinux64)
                 return;
+            // The target's registry, which isn't this editor's when building for the other platform.
             bool vulkan = target == BuildTarget.StandaloneLinux64;
-            var registry = AssetDatabase.LoadAssetAtPath<PathTracingInlineRegistry>(RegistryPath);
-            if (registry && registry.Reference != null && registry.Reference.RayGenSer)
+            PathTracingBackend.IBackend backend = vulkan ? new PathTracingBackend.Vulkan() : new PathTracingBackend.D3D12();
+            string path = $"{OutputFolder}/Resources/{backend.ResourceName}.asset";
+            var registry = AssetDatabase.LoadAssetAtPath<PathTracingInlineRegistry>(path);
+            if (registry && registry.Reference?.Compute && registry.Reference.RayGenSer && registry.Reference.Coverage)
                 return;
-            IllusionLog.Warning($"Inline Ray Tracing: '{RegistryPath}' is missing, so the {target} player will have no path tracing or ray traced GI. " +
+            IllusionLog.Warning($"Inline Ray Tracing: '{path}' is missing or incomplete, so the {target} player will have no path tracing or ray traced GI. " +
                 $"Generate it in a {(vulkan ? "Linux" : "Windows")} editor (Tools > IllusionRP > Generate Inline Evaluators) and bring the " +
                 $"{(vulkan ? "Vulkan" : "D3D12")} files of '{OutputFolder}' into this project.");
         }
@@ -495,7 +498,7 @@ namespace Illusion.Rendering.Editor
                     live.Add(AssetDatabase.GetAssetPath(property.objectReferenceValue));
             string[] obsolete = Directory.GetFiles(OutputFolder).Select(path => path.Replace('\\', '/'))
                 .Where(path => !path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) && !live.Contains(path) &&
-                    PathTracingBackend.IsCurrentBackendFile(path)).ToArray();
+                    PathTracingBackend.IsBackendFile(PathTracingBackend.GenerationBackend, path)).ToArray();
             if (obsolete.Length == 0)
                 return;
             var failed = new List<string>();

@@ -236,7 +236,16 @@ namespace Illusion.Rendering.PathTracing
             {
                 Material material = record.Materials[slot];
                 if (!material)
+                {
+                    // The plugin's BLAS has a geometry per sub-mesh, so the records keep its indices.
+                    if (PathTracingScene.UsesVulkanPlugin)
+                    {
+                        var empty = template;
+                        empty.Evaluator = NoGeometry;
+                        _geometries.Add(empty);
+                    }
                     continue;
+                }
                 SubMeshDescriptor subMesh = mesh.GetSubMesh(firstSubMesh + slot);
                 var geometry = template;
                 geometry.IndexStart = (uint)subMesh.indexStart;

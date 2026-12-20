@@ -32,7 +32,7 @@ namespace Illusion.Rendering.PathTracing
         internal interface IExternalBuilder
         {
             bool IsAvailable { get; }
-            void Build(CommandBuffer cmd, PathTracingInstanceTable instances, int layerMask);
+            void Build(CommandBuffer cmd, PathTracingInstanceTable instances, int layerMask, LODParameters lod);
 
             // A scene of exactly these records, for bakes: instance i is records[i] at transforms[i] with every sub-mesh of its
             // materials, visible to every ray mask.
@@ -40,6 +40,12 @@ namespace Illusion.Rendering.PathTracing
         }
 
         internal static IExternalBuilder ExternalBuilder;
+
+        // The builder holds one scene: whoever built it last. Null after a bake's.
+        internal static object ExternalSceneOwner;
+
+        // The camera the scene was last updated for, for the external builder's LOD selection.
+        public LODParameters LodParameters { get; private set; }
 
         internal static bool UsesVulkanPlugin => ExternalBuilder?.IsAvailable ?? false;
 
@@ -63,6 +69,14 @@ namespace Illusion.Rendering.PathTracing
             LayerMask = layerMask;
             if (_accelerationStructure == null)
             {
+                LodParameters = new LODParameters
+                {
+                    cameraPosition = camera.transform.position,
+                    fieldOfView = camera.fieldOfView,
+                    isOrthographic = camera.orthographic,
+                    orthoSize = camera.orthographicSize,
+                    cameraPixelHeight = camera.pixelHeight
+                };
                 _instances.Update(null, layerMask);
                 if (_instances.Changed)
                     _instances.Upload();

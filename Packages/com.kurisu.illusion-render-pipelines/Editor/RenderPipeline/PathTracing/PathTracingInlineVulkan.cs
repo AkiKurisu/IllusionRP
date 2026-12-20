@@ -20,7 +20,7 @@ namespace Illusion.Rendering.Editor
         // Bound by the plugin, so carriers leave them out.
         internal static readonly HashSet<string> PluginBindings = new() { "_PathTracingInlineTextures", "_PathTracingInlineBuffers", "PathTracingInlineDispatch" };
 
-        public static bool IsTarget => DxcCompiler.IsLinux;
+        public static bool IsTarget => PathTracingBackend.GenerationBackend is PathTracingBackend.Vulkan;
 
         // One ray query compute shader per consumer with every evaluator compiled in, for devices without ray tracing pipelines.
         // Off by default: compiling it takes over half an hour; the modules path (PathTracingInlineModules) takes minutes.
@@ -74,8 +74,11 @@ namespace Illusion.Rendering.Editor
             {
                 if (job.Error == null) Try(job, () => Publish(job));
                 if (job.Error != null) IllusionLog.Error($"Inline Ray Tracing: Vulkan program {job.Name} failed.\n{job.Error}");
-                job.Assign(job.Program);
+                else job.Assign(job.Program);
             }
+            // Before the registry is saved and its unreferenced outputs are trashed.
+            if (jobs.Exists(j => j.Error != null))
+                throw new InvalidOperationException("Vulkan programs failed: " + string.Join(", ", jobs.Where(j => j.Error != null).Select(j => j.Name)));
             registry.ModulesHash = "vulkan";
             EditorUtility.SetDirty(registry);
             IllusionLog.Info($"Inline Ray Tracing: Wrote {jobs.Count(j => j.Error == null)} of {jobs.Count} Vulkan programs in {timer.ElapsedMilliseconds} ms.");
@@ -177,7 +180,7 @@ namespace Illusion.Rendering.Editor
             }
             catch (Exception e)
             {
-                registry.OpacityMicromapBake = null;
+                // The registry keeps the bake it had: it doesn't depend on the evaluators.
                 IllusionLog.Error($"Inline Ray Tracing: Vulkan program {name} failed.\n{e.Message}");
             }
         }
