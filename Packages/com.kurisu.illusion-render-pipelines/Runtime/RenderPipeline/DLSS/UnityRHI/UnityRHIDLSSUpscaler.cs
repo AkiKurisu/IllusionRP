@@ -27,6 +27,7 @@ namespace Illusion.Rendering.UnityRHI
 
         private readonly DLSSUpscalerOptions _options;
         private readonly Dictionary<long, DLSSCameraContext> _contexts = new();
+        private readonly List<long> _deadContextKeys = new();
         private readonly MaterialPropertyBlock _prepareProperties = new();
         private readonly MaterialPropertyBlock _copyProperties = new();
         private static UnityRHIDLSSUpscaler _live;
@@ -37,7 +38,6 @@ namespace Illusion.Rendering.UnityRHI
         private Vector2 _jitter;
         private UpscalerMode _modeHistory;
         private DlssPreset _presetHistory;
-        private Vector2Int _outputResolutionPrevious;
         private bool _ready;
         private bool _warnedFailure;
         private bool _loggedXr;
@@ -118,8 +118,20 @@ namespace Illusion.Rendering.UnityRHI
 
         public override bool IsSupportedXR() => true;
 
+        private bool CanRun =>
+            !_disposed && _ready && _prepareMaterial != null && _copyMaterial != null &&
+            RhiCore.IsD3D12Active && RhiCore.IsNgxDlssAvailable;
+
         public override void CalculateJitter(int frameIndex, out Vector2 jitter, out bool allowScaling)
         {
+            if (!CanRun)
+            {
+                jitter = Vector2.zero;
+                allowScaling = false;
+                _jitter = Vector2.zero;
+                return;
+            }
+
             float upscaleRatio = (float)_outputResolution.x / Mathf.Max(1, _inputResolution.x);
             int numPhases = Mathf.Max(1, (int)(8.0f * upscaleRatio * upscaleRatio));
             int haltonIndex = (frameIndex % numPhases) + 1;
@@ -136,8 +148,8 @@ namespace Illusion.Rendering.UnityRHI
             _outputResolution = postUpscaleResolution;
             UpscalerMode mode = ActiveQualityMode;
 
-            // URP only runs temporal IUpscaler passes for Game cameras. Keep native size for others.
-            if (ShouldKeepNativeResolution())
+            // URP only runs temporal IUpscaler passes for Game cameras. Keep native size for others or when DLSS is unavailable.
+            if (!CanRun || ShouldKeepNativeResolution())
             {
                 preUpscaleResolution = postUpscaleResolution;
                 _inputResolution = preUpscaleResolution;
@@ -177,9 +189,7 @@ namespace Illusion.Rendering.UnityRHI
 
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
-            if (_disposed || !_ready || _prepareMaterial == null || _copyMaterial == null)
-                return;
-            if (!RhiCore.IsD3D12Active || !RhiCore.IsNgxDlssAvailable)
+            if (!CanRun)
                 return;
 
             UpscalingIO io = frameData.Get<UpscalingIO>();
@@ -244,13 +254,17 @@ namespace Illusion.Rendering.UnityRHI
             float motionVectorScaleY = io.motionVectorDomain == UpscalingIO.MotionVectorDomain.NDC
                 ? io.motionVectorTextureSize.y : 1.0f;
             Vector2 userScale = _options.motionVectorScale;
-            bool forceReset = ShouldReset(io);
+            Camera ownerCamera = frameData.Contains<UniversalCameraData>()
+                ? frameData.Get<UniversalCameraData>().camera
+                : null;
+            PruneDeadContexts();
+            bool forceReset = ShouldReset();
 
             TextureHandle lastOutput = TextureHandle.nullHandle;
             for (int i = 0; i < eyeCount; ++i)
             {
                 int eye = firstEye + i;
-                if (!TryRecordEye(renderGraph, io, sourceDepth, renderWidth, renderHeight,
+                if (!TryRecordEye(renderGraph, ownerCamera, io, sourceDepth, renderWidth, renderHeight,
                         outputWidth, outputHeight, eye, texArray, IsTexArray(colorDesc),
                         IsTexArray(depthDesc), IsTexArray(motionDesc), xrOutput,
                         motionVectorSign * motionVectorScaleX * userScale.x,
@@ -260,12 +274,11 @@ namespace Illusion.Rendering.UnityRHI
             }
 
             io.cameraColor = texArray ? xrOutput : lastOutput;
-            _outputResolutionPrevious = io.postUpscaleResolution;
             _modeHistory = ActiveQualityMode;
             _presetHistory = ActivePreset;
         }
 
-        private bool TryRecordEye(RenderGraph renderGraph, UpscalingIO io,
+        private bool TryRecordEye(RenderGraph renderGraph, Camera ownerCamera, UpscalingIO io,
             TextureHandle sourceDepth, int renderWidth, int renderHeight,
             int outputWidth, int outputHeight, int eye, bool texArray,
             bool colorArray, bool depthArray, bool motionArray, TextureHandle xrOutput,
@@ -275,7 +288,7 @@ namespace Illusion.Rendering.UnityRHI
             DLSSCameraContext context;
             try
             {
-                context = GetOrCreateContext(io.cameraInstanceID, eye, renderWidth, renderHeight,
+                context = GetOrCreateContext(ownerCamera, io.cameraInstanceID, eye, renderWidth, renderHeight,
                     outputWidth, outputHeight);
             }
             catch (Exception exception)
@@ -346,10 +359,10 @@ namespace Illusion.Rendering.UnityRHI
                 builder.AllowGlobalStateModification(true);
                 builder.SetRenderFunc(static (DispatchPassData data, UnsafeGraphContext unsafeContext) =>
                 {
+                    CommandBuffer commandBuffer =
+                        CommandBufferHelpers.GetNativeCommandBuffer(unsafeContext.cmd);
                     try
                     {
-                        CommandBuffer commandBuffer =
-                            CommandBufferHelpers.GetNativeCommandBuffer(unsafeContext.cmd);
                         data.Context.Record(commandBuffer, data.Parameters);
                     }
                     catch (Exception exception)
@@ -359,6 +372,8 @@ namespace Illusion.Rendering.UnityRHI
                             data.Upscaler._warnedFailure = true;
                             IllusionLog.Error($"DLSS: Dispatch failed. {exception}");
                         }
+                        data.Context.ResetHistory();
+                        data.Upscaler.BlitFallback(commandBuffer, data.Context.ColorRt, data.Context.OutputRt);
                     }
                 });
             }
@@ -425,19 +440,47 @@ namespace Illusion.Rendering.UnityRHI
                 material.DisableKeyword(keyword);
         }
 
-        private UpscalerMode ActiveQualityMode => (UpscalerMode)_options.qualityMode;
+        private UpscalerMode ActiveQualityMode =>
+            !_options.fixedResolutionMode && _options.qualityMode == DLSSQualityMode.Native
+                ? UpscalerMode.QUALITY
+                : (UpscalerMode)_options.qualityMode;
 
         private DlssPreset ActivePreset => (DlssPreset)_options.preset;
 
-        private bool ShouldReset(UpscalingIO io) =>
+        private bool ShouldReset() =>
             _modeHistory != ActiveQualityMode ||
-            _presetHistory != ActivePreset ||
-            _outputResolutionPrevious != io.postUpscaleResolution;
+            _presetHistory != ActivePreset;
 
         private static long MakeContextKey(int cameraInstanceId, int eye) =>
             cameraInstanceId + eye * 100000L;
 
-        private DLSSCameraContext GetOrCreateContext(int cameraInstanceId, int eye,
+        private void BlitFallback(CommandBuffer commandBuffer, RenderTexture source, RenderTexture destination)
+        {
+            _copyProperties.Clear();
+            _copyProperties.SetTexture(CopySourceId, source);
+            commandBuffer.SetRenderTarget(destination);
+            commandBuffer.DrawProcedural(Matrix4x4.identity, _copyMaterial, 1,
+                MeshTopology.Triangles, 3, 1, _copyProperties);
+        }
+
+        private void PruneDeadContexts()
+        {
+            _deadContextKeys.Clear();
+            foreach (KeyValuePair<long, DLSSCameraContext> pair in _contexts)
+                if (pair.Value.IsOwnerDestroyed)
+                    _deadContextKeys.Add(pair.Key);
+            if (_deadContextKeys.Count == 0)
+                return;
+            RhiCore.WaitForGpuIdle();
+            foreach (long key in _deadContextKeys)
+            {
+                _contexts[key].Dispose();
+                _contexts.Remove(key);
+            }
+            _deadContextKeys.Clear();
+        }
+
+        private DLSSCameraContext GetOrCreateContext(Camera ownerCamera, int cameraInstanceId, int eye,
             int renderWidth, int renderHeight, int outputWidth, int outputHeight)
         {
             long key = MakeContextKey(cameraInstanceId, eye);
@@ -450,7 +493,7 @@ namespace Illusion.Rendering.UnityRHI
                 _contexts.Remove(key);
             }
 
-            context = new DLSSCameraContext(renderWidth, renderHeight, outputWidth, outputHeight,
+            context = new DLSSCameraContext(ownerCamera, renderWidth, renderHeight, outputWidth, outputHeight,
                 $"Cam{cameraInstanceId}_Eye{eye}");
             _contexts.Add(key, context);
             return context;
@@ -476,6 +519,7 @@ namespace Illusion.Rendering.UnityRHI
             foreach (DLSSCameraContext context in _contexts.Values)
                 context.Release(disposing);
             _contexts.Clear();
+            _deadContextKeys.Clear();
 
             if (!disposing)
                 return;

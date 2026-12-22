@@ -1,4 +1,4 @@
-#if ENABLE_UPSCALER_FRAMEWORK
+#if ENABLE_UPSCALER_FRAMEWORK && (!UNITY_EDITOR || UNITY_EDITOR_WIN)
 using UnityEngine;
 using UnityEngine.Rendering;
 using global::UnityRhi;

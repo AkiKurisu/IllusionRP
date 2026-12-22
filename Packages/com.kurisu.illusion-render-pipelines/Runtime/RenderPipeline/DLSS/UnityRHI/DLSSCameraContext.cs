@@ -48,6 +48,8 @@ namespace Illusion.Rendering.UnityRHI
         private RhiTexture _motion;
         private RhiTexture _depth;
         private RhiTexture _output;
+        private readonly Camera _owner;
+        private readonly bool _hasOwner;
         private DlssContext _dlss;
         private CommandList _commandList;
         private int _lastFrame = int.MinValue;
@@ -56,9 +58,13 @@ namespace Illusion.Rendering.UnityRHI
         private bool _hasHistory;
         private bool _disposed;
 
-        internal DLSSCameraContext(int renderWidth, int renderHeight, int outputWidth, int outputHeight,
+        internal bool IsOwnerDestroyed => _hasOwner && _owner == null;
+
+        internal DLSSCameraContext(Camera owner, int renderWidth, int renderHeight, int outputWidth, int outputHeight,
             string cameraName)
         {
+            _owner = owner;
+            _hasOwner = owner != null;
             RenderWidth = renderWidth;
             RenderHeight = renderHeight;
             OutputWidth = outputWidth;
@@ -98,6 +104,8 @@ namespace Illusion.Rendering.UnityRHI
                 throw;
             }
         }
+
+        internal void ResetHistory() => _hasHistory = false;
 
         internal bool Matches(int renderWidth, int renderHeight, int outputWidth, int outputHeight) =>
             RenderWidth == renderWidth && RenderHeight == renderHeight &&
