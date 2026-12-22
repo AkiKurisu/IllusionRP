@@ -24,6 +24,7 @@ namespace Illusion.Rendering.PRTGI
         private uint _generation = uint.MaxValue;
         private uint[] _sectorRevisions;
         private bool _initialized;
+        private static readonly ProfilingSampler PublishCascadeSampler = new("PRT Publish Cascade Slots");
         private readonly PRTProbeGrid _grid;
 
         public PRTCameraPublication(Camera camera, PRTProbeGrid grid, PRTProbePyramid pyramid, Vector3Int slots, int cascades)
@@ -145,7 +146,7 @@ namespace Illusion.Rendering.PRTGI
 
             void RecordRegion(int level, Vector3Int start, Vector3Int size)
             {
-                using var builder = graph.AddUnsafePass<PublishData>($"PRT publish cascade {level} slots", out var data);
+                using var builder = graph.AddUnsafePass<PublishData>($"PRT publish cascade {level} slots", out var data, PublishCascadeSampler);
                 data.owner = this;
                 data.shader = shader;
                 data.kernel = level == 0 ? probeKernel : levelKernel;

@@ -34,14 +34,11 @@ namespace Illusion.Rendering.Shadows
 
         private readonly ProfilingSampler _pcssPenumbraSampler;
 
-        private readonly ProfilingSampler _screenSpaceShadowSampler;
-
         public ScreenSpaceShadowsPass(IllusionRendererData rendererData)
         {
             _rendererData = rendererData;
             renderPassEvent = IllusionRenderPassEvent.ScreenSpaceShadowsPass;
             profilingSampler = new ProfilingSampler("Screen Space Shadows");
-            _screenSpaceShadowSampler = new ProfilingSampler("Screen Space Shadows");
 
             // PCSS
             _pcssPenumbraSampler = new ProfilingSampler("PCSS Penumbra");
@@ -201,7 +198,7 @@ namespace Illusion.Rendering.Shadows
             }
 
             // Screen Space Shadows Pass - Use RasterPass for single render target
-            using (var builder = renderGraph.AddRasterRenderPass<ShadowPassData>("Screen Space Shadows Pass", out var passData, _screenSpaceShadowSampler))
+            using (var builder = renderGraph.AddRasterRenderPass<ShadowPassData>("Screen Space Shadows Pass", out var passData, profilingSampler))
             {
                 builder.SetRenderAttachment(screenSpaceShadowsTexture, 0);
                 passData.ScreenSpaceShadowsTexture = screenSpaceShadowsTexture;

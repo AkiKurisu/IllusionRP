@@ -10,6 +10,7 @@ namespace Illusion.Rendering.PRTGI
     // stores tent-filtered, validity-premultiplied SH (rgb = SH * intensity * validity, a = validity).
     internal sealed class PRTProbePyramid : IDisposable
     {
+        private static readonly ProfilingSampler PyramidSampler = new("PRT Probe Pyramid");
         public const int MaxCoarseLevels = 3;
         private readonly Vector3Int[] _counts;
         private readonly GraphicsBuffer[] _levels;
@@ -78,7 +79,7 @@ namespace Illusion.Rendering.PRTGI
         private void RecordLevel(RenderGraph graph, ComputeShader shader, int kernel, PRTRelightSolver solver,
             int level, Vector3Int offset, Vector3Int size)
         {
-            using var builder = graph.AddUnsafePass<PassData>($"PRT probe pyramid level {level}", out var pass);
+            using var builder = graph.AddUnsafePass<PassData>($"PRT probe pyramid level {level}", out var pass, PyramidSampler);
             pass.shader = shader; pass.kernel = kernel;
             pass.sh = solver.Previous; pass.metadata = solver.PreviousMetadata; pass.ready = solver.Ready;
             pass.source = level == 1 ? solver.Previous : _levels[level - 1];

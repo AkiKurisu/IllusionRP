@@ -24,6 +24,7 @@ namespace Illusion.Rendering
             _rendererData = rendererData;
             _samplingMaterial = samplingMaterial;
             _blitMaterial = copyColorMaterial;
+            profilingSampler = new ProfilingSampler("Copy History Color");
         }
 
         public static CopyHistoryColorPass Create(IllusionRendererData rendererData)

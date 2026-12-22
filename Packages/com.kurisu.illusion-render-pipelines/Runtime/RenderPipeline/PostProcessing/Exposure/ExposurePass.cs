@@ -60,6 +60,8 @@ namespace Illusion.Rendering.PostProcessing
         private readonly IllusionRendererData _rendererData;
                 
         private readonly ProfilingSampler _automaticExposureSampler = new("Automatic Exposure");
+
+        private readonly ProfilingSampler _applyExposureToIntermediateSampler = new("Apply Exposure To Intermediate");
         
         // Cached RTHandle wrappers for custom textures (RenderGraph)
         private RTHandle _textureMeteringMaskRTHandle;
@@ -388,7 +390,7 @@ namespace Illusion.Rendering.PostProcessing
                 
                 // First pass: blit from activeColorTexture to intermediate texture
                 using (var builder = renderGraph.AddRasterRenderPass<ApplyExposurePassData>("Apply Exposure To Intermediate", 
-                    out var applyPassData, new ProfilingSampler("Apply Exposure To Intermediate")))
+                    out var applyPassData, _applyExposureToIntermediateSampler))
                 {
                     applyPassData.ApplyExposureMaterial = _applyExposureMaterial.Value;
                     builder.UseTexture(resource.activeColorTexture);

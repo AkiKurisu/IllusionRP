@@ -6,6 +6,9 @@ namespace Illusion.Rendering.PRTGI
 {
     public partial class PRTRelightPass
     {
+        private static readonly ProfilingSampler BricksSampler = new("PRT Relight Bricks");
+        private static readonly ProfilingSampler ProbesSampler = new("PRT Integrate Probes");
+        private static readonly ProfilingSampler CommitSampler = new("PRT Commit Sector");
         private int _metadataHash = int.MinValue;
         private sealed class MetadataData
         {
@@ -25,7 +28,7 @@ namespace Illusion.Rendering.PRTGI
         {
             if (sector.Data.bricks.Length == 0)
                 return;
-            using (var builder = graph.AddUnsafePass<BrickData>($"PRT relight sector {sector.Index} bricks", out var data))
+            using (var builder = graph.AddUnsafePass<BrickData>($"PRT relight sector {sector.Index} bricks", out var data, BricksSampler))
             {
                 data.shader = _brickShader;
                 data.kernel = _brickKernel;
@@ -87,7 +90,7 @@ namespace Illusion.Rendering.PRTGI
 
         private void RecordProbes(RenderGraph graph, TextureHandle environment, PRTSectorResident sector)
         {
-            using var builder = graph.AddUnsafePass<ProbeData>($"PRT integrate sector {sector.Index} probes", out var data);
+            using var builder = graph.AddUnsafePass<ProbeData>($"PRT integrate sector {sector.Index} probes", out var data, ProbesSampler);
             data.shader = _probeShader;
             data.kernel = _probeKernel;
             data.count = sector.Data.probes.Length;
@@ -168,7 +171,7 @@ namespace Illusion.Rendering.PRTGI
 
         private void RecordCommit(RenderGraph graph, PRTSectorResident sector)
         {
-            using var builder = graph.AddUnsafePass<CommitData>($"PRT commit sector {sector.Index}", out var pass);
+            using var builder = graph.AddUnsafePass<CommitData>($"PRT commit sector {sector.Index}", out var pass, CommitSampler);
             pass.shader = _probeShader; pass.kernel = _commitKernel; pass.count = sector.Data.probes.Length;
             pass.ids = sector.ProbeIds; pass.scratch = sector.Next; pass.residuals = sector.Residuals;
             pass.inputMetadata = _solver.Metadata;

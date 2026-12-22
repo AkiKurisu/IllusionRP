@@ -12,9 +12,9 @@ namespace Illusion.Rendering
     /// </summary>
     public class WeightedBlendedOITPass : ScriptableRenderPass, IDisposable
     {
-        private readonly ProfilingSampler _accumulateSampler = new("Accumulate");
+        private readonly ProfilingSampler _accumulateSampler = new("OIT Accumulate");
 
-        private readonly ProfilingSampler _compositeSampler = new("Composite");
+        private readonly ProfilingSampler _compositeSampler = new("OIT Composite");
 
         private readonly FilteringSettings _filteringSettings;
 
