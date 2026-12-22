@@ -39,7 +39,6 @@ namespace Illusion.Rendering.UnityRHI
         private UpscalerMode _modeHistory;
         private DlssPreset _presetHistory;
         private bool _ready;
-        private bool _hasDispatched;
         private bool _warnedFailure;
         private bool _loggedXr;
         private bool _disposed;
@@ -283,7 +282,6 @@ namespace Illusion.Rendering.UnityRHI
             }
 
             io.cameraColor = texArray ? xrOutput : lastOutput;
-            _hasDispatched = true;
             _modeHistory = ActiveQualityMode;
             _presetHistory = ActivePreset;
         }
@@ -479,11 +477,7 @@ namespace Illusion.Rendering.UnityRHI
 
         private bool ShouldReset() =>
             _modeHistory != ActiveQualityMode ||
-            _presetHistory != ActivePreset
-#if !UNITY_EDITOR || UNITY_EDITOR_WIN
-            || (_hasDispatched && (RhiCore.DlssLastCreateResult < 0 || RhiCore.DlssLastEvaluateResult < 0))
-#endif
-            ;
+            _presetHistory != ActivePreset;
 
         private static long MakeContextKey(int cameraInstanceId, int eye) =>
             cameraInstanceId + eye * 100000L;
