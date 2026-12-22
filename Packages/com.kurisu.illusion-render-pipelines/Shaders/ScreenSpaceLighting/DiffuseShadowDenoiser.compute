@@ -20,8 +20,10 @@
 
 // #pragma enable_d3d11_debug_symbols
 
-// Tile size of this compute
-#define SHADOW_DENOISER_TILE_SIZE 8
+// 1D strip dimensions for shared-memory bilateral filtering
+#define SHADOW_DENOISER_TILE_SIZE 64
+#define SHADOW_DENOISER_MAX_RADIUS 32
+#define SHADOW_DENOISER_CACHE_SIZE (SHADOW_DENOISER_TILE_SIZE + 2 * SHADOW_DENOISER_MAX_RADIUS)
 
 // Ray tracing input textures
 TEXTURE2D_X(_DenoiseInputTexture);
@@ -43,92 +45,132 @@ float _CameraFOV;
 // Reference: RayTracingShadowUtilitiesConstantBuffer
 float _RaytracingLightAngle;
 
-// Separated bilateral filter (two passes, each with 2*Radius taps)
-[numthreads(SHADOW_DENOISER_TILE_SIZE, SHADOW_DENOISER_TILE_SIZE, 1)]
-void BILATERAL_FILTER(uint3 dispatchThreadId : SV_DispatchThreadID, uint2 groupThreadId : SV_GroupThreadID, uint2 groupId : SV_GroupID)
-{
-    // UNITY_XR_ASSIGN_VIEW_INDEX(dispatchThreadId.z);
-
-    // Fetch the current pixel coordinate
-    int2 centerCoord = groupId * SHADOW_DENOISER_TILE_SIZE + groupThreadId;
-
-    // Read the center pixel0
-    const BilateralData center = TapBilateralData(centerCoord);
-
-#if defined(DISTANCE_BASED_DENOISER)
-
-    // For the directonal light, the solid angle can be used directly
-    float lightSolidAngle = _RaytracingLightAngle;
-
-    // Compute the distances we need for our filtering
-    const float distanceCameraToPlane = length(GetWorldSpaceViewDir(center.position));
-    const float distancePlaneToObject = LOAD_TEXTURE2D_X(_DistanceTexture, centerCoord).x;
-
-    // Compute the cone footprint on the image reflection plane for this configuration
-    const float brdfConeRadius = tan(lightSolidAngle * 0.5) * distancePlaneToObject * 2.0f;
-
-    // We need to compute the view cone radius
-    const float viewConeRadius = brdfConeRadius * distanceCameraToPlane / (distancePlaneToObject + distanceCameraToPlane);
-
-    // Compute the view cone's half angle. This matches the FOV angle to see exactly the half of the cone (The tangent could be precomputed in the table)
-    const float viewConeHalfAngle = FastATanPos(viewConeRadius / distanceCameraToPlane);
-    // Given the camera's fov and pixel resolution convert the viewConeHalfAngle to a number of pixels
-    const float pixelDistance = viewConeHalfAngle / _CameraFOV * _ScreenSize.x;
-
-    // Evaluate the radius that should be used for the filter
-    #if FINAL_PASS
-        const float radius = clamp(pixelDistance, 1, _DenoiserFilterRadius);
-    #else
-        const float radius = clamp(pixelDistance, 1, _DenoiserFilterRadius);
-    #endif
-    // Compute the sigma value for our filter
-    const float sigma = 0.5 * radius;
+groupshared float3 gs_Position[SHADOW_DENOISER_CACHE_SIZE];
+groupshared float3 gs_Normal[SHADOW_DENOISER_CACHE_SIZE];
+groupshared float  gs_Z01[SHADOW_DENOISER_CACHE_SIZE];
+groupshared uint   gs_Valid[SHADOW_DENOISER_CACHE_SIZE];
+#if SINGLE_CHANNEL
+groupshared float  gs_Color[SHADOW_DENOISER_CACHE_SIZE];
 #else
-    const float sigma = 0.5 * _DenoiserFilterRadius;
-    const int radius = min(sigma * 2.0, _DenoiserFilterRadius);
+groupshared float3 gs_Color[SHADOW_DENOISER_CACHE_SIZE];
 #endif
 
-    // Initialize the accumulation variables
-    #if SINGLE_CHANNEL
-        float colorSum = 0.0;
-    #else
-        float3 colorSum = float3(0.0, 0.0, 0.0);
-    #endif
-    float wSum = 0.0;
+// Separated bilateral filter (two 1D passes cached in group shared memory)
+#if FINAL_PASS
+[numthreads(SHADOW_DENOISER_TILE_SIZE, 1, 1)]
+#else
+[numthreads(1, SHADOW_DENOISER_TILE_SIZE, 1)]
+#endif
+void BILATERAL_FILTER(uint3 dispatchThreadId : SV_DispatchThreadID, uint2 groupThreadId : SV_GroupThreadID, uint2 groupId : SV_GroupID)
+{
+    const int2 screenSize = (int2)_ScreenSize.xy;
+    const int maxRadius = clamp(_DenoiserFilterRadius, 0, SHADOW_DENOISER_MAX_RADIUS);
 
-    // Based on if we are horizontal of vertical, define our increment direction
-    #if FINAL_PASS
-        const int2 passIncr = int2(1, 0);
-    #else
-        const int2 passIncr = int2(0, 1);
-    #endif
+#if FINAL_PASS
+    const int2 passIncr = int2(1, 0);
+    const int tid = (int)groupThreadId.x;
+    const int2 groupBase = int2((int)groupId.x * SHADOW_DENOISER_TILE_SIZE, (int)groupId.y);
+#else
+    const int2 passIncr = int2(0, 1);
+    const int tid = (int)groupThreadId.y;
+    const int2 groupBase = int2((int)groupId.x, (int)groupId.y * SHADOW_DENOISER_TILE_SIZE);
+#endif
 
-    // Evaluate the filter
-    int2 tapCoord = centerCoord - radius * passIncr;
-    for (int r = -radius; r <= radius; ++r, tapCoord += passIncr)
+    const int2 centerCoord = groupBase + tid * passIncr;
+    const int cacheCount = SHADOW_DENOISER_TILE_SIZE + 2 * maxRadius;
+
+    // Populate the 1D strip plus halo once per group, skipping skybox and out-of-bounds texels.
+    for (int i = tid; i < cacheCount; i += SHADOW_DENOISER_TILE_SIZE)
     {
-        // We should not tap outside the screen (given that it's a unit, if we go below zero we wrap around)
-        if (tapCoord.x >= _ScreenSize.x || tapCoord.y >= _ScreenSize.y || tapCoord.x < 0 || tapCoord.y < 0)
+        const int2 coord = groupBase + (i - maxRadius) * passIncr;
+        if (coord.x < 0 || coord.y < 0 || coord.x >= screenSize.x || coord.y >= screenSize.y)
+        {
+            gs_Valid[i] = 0u;
+            continue;
+        }
+
+        const float deviceDepth = LOAD_TEXTURE2D_X(_DepthTexture, coord).r;
+        if (deviceDepth == UNITY_RAW_FAR_CLIP_VALUE)
+        {
+            gs_Valid[i] = 0u;
+            continue;
+        }
+
+        const BilateralData tap = TapBilateralData(coord);
+        gs_Position[i] = tap.position;
+        gs_Normal[i] = tap.normal;
+        gs_Z01[i] = tap.z01;
+    #if SINGLE_CHANNEL
+        gs_Color[i] = LOAD_TEXTURE2D_X(_DenoiseInputTexture, coord).x;
+    #else
+        gs_Color[i] = LOAD_TEXTURE2D_X(_DenoiseInputTexture, coord).xyz;
+    #endif
+        gs_Valid[i] = 1u;
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    if (centerCoord.x >= screenSize.x || centerCoord.y >= screenSize.y)
+        return;
+
+    const int centerIdx = tid + maxRadius;
+    if (gs_Valid[centerIdx] == 0u)
+    {
+    #if SINGLE_CHANNEL
+        _DenoiseOutputTextureRW[COORD_TEXTURE2D_X(centerCoord)] = LOAD_TEXTURE2D_X(_DenoiseInputTexture, centerCoord).x;
+    #else
+        _DenoiseOutputTextureRW[COORD_TEXTURE2D_X(centerCoord)] = float4(LOAD_TEXTURE2D_X(_DenoiseInputTexture, centerCoord).xyz, 1.0);
+    #endif
+        return;
+    }
+
+    BilateralData center = (BilateralData)0;
+    center.position = gs_Position[centerIdx];
+    center.normal = gs_Normal[centerIdx];
+    center.z01 = gs_Z01[centerIdx];
+
+#if defined(DISTANCE_BASED_DENOISER)
+    float lightSolidAngle = _RaytracingLightAngle;
+    const float distanceCameraToPlane = length(GetWorldSpaceViewDir(center.position));
+    const float distancePlaneToObject = LOAD_TEXTURE2D_X(_DistanceTexture, centerCoord).x;
+    const float brdfConeRadius = tan(lightSolidAngle * 0.5) * distancePlaneToObject * 2.0f;
+    const float viewConeRadius = brdfConeRadius * distanceCameraToPlane / (distancePlaneToObject + distanceCameraToPlane);
+    const float viewConeHalfAngle = FastATanPos(viewConeRadius / distanceCameraToPlane);
+    const float pixelDistance = viewConeHalfAngle / _CameraFOV * _ScreenSize.x;
+    const int radius = clamp((int)pixelDistance, 1, maxRadius);
+    const float sigma = 0.5 * radius;
+#else
+    const int radius = maxRadius;
+    const float sigma = max(0.5 * radius, 1e-4);
+#endif
+
+    // Seed accumulation with the center sample (weight = 1.0).
+    #if SINGLE_CHANNEL
+        float colorSum = gs_Color[centerIdx];
+    #else
+        float3 colorSum = gs_Color[centerIdx];
+    #endif
+    float wSum = 1.0;
+
+    for (int r = -radius; r <= radius; ++r)
+    {
+        if (r == 0)
             continue;
 
-        // Grab the data of the tap pixel
-        const BilateralData tapData = TapBilateralData(tapCoord);
+        const int idx = centerIdx + r;
+        if (gs_Valid[idx] == 0u)
+            continue;
 
-        // Compute the weight (skip computation for the center)
-        float w = r ? gaussian(r, sigma) * ComputeBilateralWeight(center, tapData) : 1.0;
+        BilateralData tapData = (BilateralData)0;
+        tapData.position = gs_Position[idx];
+        tapData.normal = gs_Normal[idx];
+        tapData.z01 = gs_Z01[idx];
 
-        // Accumulate the color
-        #if SINGLE_CHANNEL
-            colorSum += LOAD_TEXTURE2D_X(_DenoiseInputTexture, tapCoord).x * w;
-        #else
-            colorSum += LOAD_TEXTURE2D_X(_DenoiseInputTexture, tapCoord).xyz * w;
-        #endif
-
-        // Accumulate its weight
+        const float w = gaussian(r, sigma) * ComputeBilateralWeight(center, tapData);
+        colorSum += gs_Color[idx] * w;
         wSum += w;
     }
 
-    // Normalize and store the value
     #if SINGLE_CHANNEL
         float finalColor = wSum != 0.0 ? colorSum / wSum : 0.0;
         _DenoiseOutputTextureRW[COORD_TEXTURE2D_X(centerCoord)] = finalColor;

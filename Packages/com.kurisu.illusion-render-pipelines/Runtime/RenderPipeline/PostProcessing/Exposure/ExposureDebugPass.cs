@@ -116,8 +116,8 @@ namespace Illusion.Rendering.PostProcessing
                 data.DebugImageHistogramKernel = _debugImageHistogramKernel;
                 data.HistogramBuffer = _rendererData.DebugImageHistogram;
                 data.EmptyHistogram = _emptyDebugImageHistogram;
-                data.CameraWidth = cameraData.camera.pixelWidth;
-                data.CameraHeight = cameraData.camera.pixelHeight;
+                data.CameraWidth = cameraData.cameraTargetDescriptor.width;
+                data.CameraHeight = cameraData.cameraTargetDescriptor.height;
 
                 builder.UseTexture(sourceBeforePostProcess);
                 data.SourceTexture = sourceBeforePostProcess;
@@ -222,7 +222,8 @@ namespace Illusion.Rendering.PostProcessing
             }
             passData.DebugFontTex = renderGraph.ImportTexture(_debugFontTexRTHandle);
             
-            _exposure.ComputeProceduralMeteringParams(cameraData.camera, 
+            _exposure.ComputeProceduralMeteringParams(cameraData.cameraTargetDescriptor.width,
+                cameraData.cameraTargetDescriptor.height,
                 out passData.ProceduralMaskParams, out passData.ProceduralMaskParams2);
             
             passData.ExposureParams = new Vector4(_exposure.compensation.value, _exposure.limitMin.value,

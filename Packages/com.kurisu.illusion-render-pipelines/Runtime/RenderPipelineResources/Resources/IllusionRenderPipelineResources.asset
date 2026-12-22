@@ -31,6 +31,7 @@ MonoBehaviour:
   - {fileID: 4800000, guid: 845b1a39304bb9440a615e2362049927, type: 3}
   preIntegratedFGD_CharlieFabricLambertShader: {fileID: 4800000, guid: 6b5875a88815e6546ac591e537e0a211, type: 3}
   preIntegratedFGD_GGXDisneyDiffuseShader: {fileID: 4800000, guid: 202f6c6e19a562c439f3f0fe581e80cf, type: 3}
+  dlssPrepareInputsShader: {fileID: 4800000, guid: d8a4b7c2e1f94053a6c8e2d1f4b9073a, type: 3}
   dlssNeuralRenderingPrepareInputsShader: {fileID: 4800000, guid: fa83229e14a546d882f6994fe630c564, type: 3}
   wetSurfaceMaskShader: {fileID: 4800000, guid: 2cf9b07a3bdf4a7c916662cc57d81885, type: 3}
   wetSurfaceBlurNormalsShader: {fileID: 4800000, guid: a0daef4086fc4367bb61798faefc5a36, type: 3}

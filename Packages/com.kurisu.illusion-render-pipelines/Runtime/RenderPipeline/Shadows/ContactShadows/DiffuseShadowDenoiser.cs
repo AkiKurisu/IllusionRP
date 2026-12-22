@@ -45,58 +45,35 @@ namespace Illusion.Rendering.Shadows
             using (new ProfilingScope(cmd, profilingSampler))
             {
                 // TODO: Add distance based denoise support
-                // Raise the distance based denoiser keyword
-                // CoreUtils.SetKeyword(cmd, "DISTANCE_BASED_DENOISER", true);
+                const int denoiserTileSize = 64;
+                int pass1TilesY = IllusionRenderingUtils.DivRoundUp(texHeight, denoiserTileSize);
+                int pass2TilesX = IllusionRenderingUtils.DivRoundUp(texWidth, denoiserTileSize);
 
-                // Evaluate the dispatch parameters
-                int numTilesX = IllusionRenderingUtils.DivRoundUp(texWidth, 8);
-                int numTilesY = IllusionRenderingUtils.DivRoundUp(texHeight, 8);
-
-                // Bind input uniforms for both dispatches
                 cmd.SetComputeFloatParam(_shadowDenoiser, RayTracing.RayTracingShaderProperties.RaytracingLightAngle, lightAngle);
                 cmd.SetComputeIntParam(_shadowDenoiser, RayTracing.RayTracingShaderProperties.DenoiserFilterRadius, kernelSize);
                 cmd.SetComputeFloatParam(_shadowDenoiser, RayTracing.RayTracingShaderProperties.CameraFOV, cameraFov);
 
-                // Bind Input Textures for horizontal pass
+                // First pass filters along Y ([numthreads(1, 64, 1)]).
                 cmd.SetComputeTextureParam(_shadowDenoiser, _bilateralFilterHSingleDirectionalKernel, 
                     RayTracing.RayTracingShaderProperties.DepthTexture, depthBuffer);
                 cmd.SetComputeTextureParam(_shadowDenoiser, _bilateralFilterHSingleDirectionalKernel,
                     RayTracing.RayTracingShaderProperties.NormalBufferTexture, normalBuffer);
                 cmd.SetComputeTextureParam(_shadowDenoiser, _bilateralFilterHSingleDirectionalKernel,
                     RayTracing.RayTracingShaderProperties.DenoiseInputTexture, noisyBuffer);
-
-                // TODO: Add distance based denoise support
-                // cmd.SetComputeTextureParam(_shadowDenoiser, _bilateralFilterHSingleDirectionalKernel,
-                //     RayTracingShaderProperties.DistanceTexture, distanceBuffer);
-
-                // Bind output texture for horizontal pass
                 cmd.SetComputeTextureParam(_shadowDenoiser, _bilateralFilterHSingleDirectionalKernel,
                     RayTracing.RayTracingShaderProperties.DenoiseOutputTextureRW, intermediateBuffer);
+                cmd.DispatchCompute(_shadowDenoiser, _bilateralFilterHSingleDirectionalKernel, texWidth, pass1TilesY, viewCount);
 
-                // Do the Horizontal pass
-                cmd.DispatchCompute(_shadowDenoiser, _bilateralFilterHSingleDirectionalKernel, numTilesX, numTilesY, viewCount);
-
-                // Bind Input Textures for vertical pass
+                // Second pass (FINAL_PASS) filters along X ([numthreads(64, 1, 1)]).
                 cmd.SetComputeTextureParam(_shadowDenoiser, _bilateralFilterVSingleDirectionalKernel, 
                     RayTracing.RayTracingShaderProperties.DepthTexture, depthBuffer);
                 cmd.SetComputeTextureParam(_shadowDenoiser, _bilateralFilterVSingleDirectionalKernel,
                     RayTracing.RayTracingShaderProperties.NormalBufferTexture, normalBuffer);
                 cmd.SetComputeTextureParam(_shadowDenoiser, _bilateralFilterVSingleDirectionalKernel,
                     RayTracing.RayTracingShaderProperties.DenoiseInputTexture, intermediateBuffer);
-
-                // TODO: Add distance based denoise support
-                // cmd.SetComputeTextureParam(_shadowDenoiser, _bilateralFilterVSingleDirectionalKernel,
-                //     RayTracingShaderProperties.DistanceTexture, distanceBuffer);
-
-                // Bind output texture for vertical pass
                 cmd.SetComputeTextureParam(_shadowDenoiser, _bilateralFilterVSingleDirectionalKernel,
                     RayTracing.RayTracingShaderProperties.DenoiseOutputTextureRW, outputBuffer);
-
-                // Do the Vertical pass
-                cmd.DispatchCompute(_shadowDenoiser, _bilateralFilterVSingleDirectionalKernel, numTilesX, numTilesY, viewCount);
-
-                // TODO: Add distance based denoise support
-                // CoreUtils.SetKeyword(cmd, "DISTANCE_BASED_DENOISER", false);
+                cmd.DispatchCompute(_shadowDenoiser, _bilateralFilterVSingleDirectionalKernel, pass2TilesX, texHeight, viewCount);
             }
         }
 
@@ -183,64 +160,38 @@ namespace Illusion.Rendering.Shadows
                 passData.OutputBuffer = outputBuffer;
 
                 builder.AllowPassCulling(false);
-                builder.AllowGlobalStateModification(true);
 
                 builder.SetRenderFunc(static (DenoisePassData data, ComputeGraphContext context) =>
                 {
-                    // TODO: Add distance based denoise support
-                    // Raise the distance based denoiser keyword
-                    // CoreUtils.SetKeyword(context.cmd, "DISTANCE_BASED_DENOISER", true);
+                    const int denoiserTileSize = 64;
+                    int pass1TilesY = IllusionRenderingUtils.DivRoundUp(data.TexHeight, denoiserTileSize);
+                    int pass2TilesX = IllusionRenderingUtils.DivRoundUp(data.TexWidth, denoiserTileSize);
 
-                    // Evaluate the dispatch parameters
-                    int denoiserTileSize = 8;
-                    int numTilesX = (data.TexWidth + (denoiserTileSize - 1)) / denoiserTileSize;
-                    int numTilesY = (data.TexHeight + (denoiserTileSize - 1)) / denoiserTileSize;
-
-                    // Bind input uniforms for both dispatches
                     context.cmd.SetComputeFloatParam(data.DiffuseShadowDenoiserCs, RayTracing.RayTracingShaderProperties.RaytracingLightAngle, data.LightAngle);
                     context.cmd.SetComputeIntParam(data.DiffuseShadowDenoiserCs, RayTracing.RayTracingShaderProperties.DenoiserFilterRadius, data.KernelSize);
                     context.cmd.SetComputeFloatParam(data.DiffuseShadowDenoiserCs, RayTracing.RayTracingShaderProperties.CameraFOV, data.CameraFov);
 
-                    // Bind Input Textures for horizontal pass
+                    // First pass filters along Y ([numthreads(1, 64, 1)]).
                     context.cmd.SetComputeTextureParam(data.DiffuseShadowDenoiserCs, data.BilateralHKernel, 
                         RayTracing.RayTracingShaderProperties.DepthTexture, data.DepthStencilBuffer);
                     context.cmd.SetComputeTextureParam(data.DiffuseShadowDenoiserCs, data.BilateralHKernel, 
                         RayTracing.RayTracingShaderProperties.NormalBufferTexture, data.NormalBuffer);
                     context.cmd.SetComputeTextureParam(data.DiffuseShadowDenoiserCs, data.BilateralHKernel, 
                         RayTracing.RayTracingShaderProperties.DenoiseInputTexture, data.NoisyBuffer);
-                    
-                    // TODO: Add distance based denoise support
-                    // context.cmd.SetComputeTextureParam(data.diffuseShadowDenoiserCS, data.bilateralHKernel, 
-                    //     RayTracingShaderProperties.DistanceTexture, data.distanceBuffer);
-
-                    // Bind output texture for horizontal pass
                     context.cmd.SetComputeTextureParam(data.DiffuseShadowDenoiserCs, data.BilateralHKernel, 
                         RayTracing.RayTracingShaderProperties.DenoiseOutputTextureRW, data.IntermediateBuffer);
+                    context.cmd.DispatchCompute(data.DiffuseShadowDenoiserCs, data.BilateralHKernel, data.TexWidth, pass1TilesY, data.ViewCount);
 
-                    // Do the Horizontal pass
-                    context.cmd.DispatchCompute(data.DiffuseShadowDenoiserCs, data.BilateralHKernel, numTilesX, numTilesY, data.ViewCount);
-
-                    // Bind Input Textures for vertical pass
+                    // Second pass (FINAL_PASS) filters along X ([numthreads(64, 1, 1)]).
                     context.cmd.SetComputeTextureParam(data.DiffuseShadowDenoiserCs, data.BilateralVKernel, 
                         RayTracing.RayTracingShaderProperties.DepthTexture, data.DepthStencilBuffer);
                     context.cmd.SetComputeTextureParam(data.DiffuseShadowDenoiserCs, data.BilateralVKernel, 
                         RayTracing.RayTracingShaderProperties.NormalBufferTexture, data.NormalBuffer);
                     context.cmd.SetComputeTextureParam(data.DiffuseShadowDenoiserCs, data.BilateralVKernel, 
                         RayTracing.RayTracingShaderProperties.DenoiseInputTexture, data.IntermediateBuffer);
-                    
-                    // TODO: Add distance based denoise support
-                    // context.cmd.SetComputeTextureParam(data.diffuseShadowDenoiserCS, data.bilateralVKernel, 
-                    //     RayTracingShaderProperties.DistanceTexture, data.distanceBuffer);
-
-                    // Bind output texture for vertical pass
                     context.cmd.SetComputeTextureParam(data.DiffuseShadowDenoiserCs, data.BilateralVKernel, 
                         RayTracing.RayTracingShaderProperties.DenoiseOutputTextureRW, data.OutputBuffer);
-
-                    // Do the Vertical pass
-                    context.cmd.DispatchCompute(data.DiffuseShadowDenoiserCs, data.BilateralVKernel, numTilesX, numTilesY, data.ViewCount);
-
-                    // TODO: Add distance based denoise support
-                    // CoreUtils.SetKeyword(context.cmd, "DISTANCE_BASED_DENOISER", false);
+                    context.cmd.DispatchCompute(data.DiffuseShadowDenoiserCs, data.BilateralVKernel, pass2TilesX, data.TexHeight, data.ViewCount);
                 });
             }
         }
