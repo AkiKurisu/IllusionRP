@@ -123,13 +123,21 @@ namespace Illusion.Rendering
                     {
                         refreshRate = TimingsRefreshRate,
                         formatString = formatString,
-                        getter = () => minGetter(timings)
+                        getter = () =>
+                        {
+                            timings.MarkPanelVisible();
+                            return minGetter(timings);
+                        }
                     },
                     new DebugUI.Value
                     {
                         refreshRate = TimingsRefreshRate,
                         formatString = formatString,
-                        getter = () => maxGetter(timings)
+                        getter = () =>
+                        {
+                            timings.MarkPanelVisible();
+                            return maxGetter(timings);
+                        }
                     }
                 }
             };

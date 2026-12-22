@@ -157,6 +157,7 @@ namespace Illusion.Rendering
 
         private bool _recordersInitialized;
         private bool _isRecording;
+        private bool _disposed;
         private bool _hasCompletedWindow;
         private double _lastVisibleTime;
         private double _windowStartTime;
@@ -183,6 +184,9 @@ namespace Illusion.Rendering
 
         public void MarkPanelVisible()
         {
+            if (_disposed)
+                return;
+
             _lastVisibleTime = Time.realtimeSinceStartupAsDouble;
             if (!_isRecording)
                 StartRecording();
@@ -249,18 +253,18 @@ namespace Illusion.Rendering
 
         public void Dispose()
         {
+            _disposed = true;
             StopRecording();
         }
 
         private void StartRecording()
         {
             EnsureRecorders();
-            if (_renderGraphRecorder != null && _renderGraphRecorder.isValid)
-                _renderGraphRecorder.enabled = true;
+            EnsureRenderGraphRecorderEnabled();
             for (int i = 0; i < _allEntries.Length; i++)
             {
                 var recorder = _allEntries[i].Recorder;
-                if (recorder != null && recorder.isValid)
+                if (recorder != null)
                     recorder.enabled = true;
             }
 
@@ -303,12 +307,28 @@ namespace Illusion.Rendering
                 return;
 
             _recordersInitialized = true;
-            _renderGraphRecorder = Recorder.Get("ExecuteRenderGraph");
             for (int i = 0; i < _allEntries.Length; i++)
             {
                 var entry = _allEntries[i];
-                entry.Recorder = CustomSampler.Create(entry.SamplerName, true)?.GetRecorder();
+                var recorder = CustomSampler.Create(entry.SamplerName, true)?.GetRecorder();
+                if (recorder != null && recorder.isValid)
+                    entry.Recorder = recorder;
             }
+        }
+
+        private void EnsureRenderGraphRecorderEnabled()
+        {
+            if (_renderGraphRecorder == null)
+            {
+                var recorder = Recorder.Get("ExecuteRenderGraph");
+                if (recorder == null || !recorder.isValid)
+                    return;
+
+                _renderGraphRecorder = recorder;
+            }
+
+            if (!_renderGraphRecorder.enabled)
+                _renderGraphRecorder.enabled = true;
         }
 
         private void OnWindowStateChanged(DebugManager.UIMode mode, bool open)
@@ -421,6 +441,9 @@ namespace Illusion.Rendering
                     entry.DisplayActive = entry.WindowActive;
                 }
             }
+
+            if (_renderGraphRecorder == null)
+                EnsureRenderGraphRecorderEnabled();
 
             float renderGraphGpuMs = _renderGraphRecorder != null && _renderGraphRecorder.enabled && _renderGraphRecorder.gpuSampleBlockCount > 0
                 ? _renderGraphRecorder.gpuElapsedNanoseconds * NanosecondsToMilliseconds
