@@ -39,6 +39,7 @@ namespace Illusion.Rendering.UnityRHI
         private UpscalerMode _modeHistory;
         private DlssPreset _presetHistory;
         private bool _ready;
+        private bool _hasDispatched;
         private bool _warnedFailure;
         private bool _loggedXr;
         private bool _disposed;
@@ -78,6 +79,7 @@ namespace Illusion.Rendering.UnityRHI
             if (string.IsNullOrEmpty(_options.UpscalerName))
                 _options.UpscalerName = UpscalerName;
 
+#if !UNITY_EDITOR || UNITY_EDITOR_WIN
             _ready = RhiCore.IsD3D12Active && RhiCore.IsNgxDlssAvailable;
             if (!_ready)
             {
@@ -97,6 +99,9 @@ namespace Illusion.Rendering.UnityRHI
                 _ready = false;
                 IllusionLog.Error("DLSS: Missing Hidden/IllusionRP/DLSS/PrepareInputs shader.");
             }
+#else
+            _ready = false;
+#endif
 
             _modeHistory = ActiveQualityMode;
             _presetHistory = ActivePreset;
@@ -119,8 +124,12 @@ namespace Illusion.Rendering.UnityRHI
         public override bool IsSupportedXR() => true;
 
         private bool CanRun =>
+#if !UNITY_EDITOR || UNITY_EDITOR_WIN
             !_disposed && _ready && _prepareMaterial != null && _copyMaterial != null &&
             RhiCore.IsD3D12Active && RhiCore.IsNgxDlssAvailable;
+#else
+            false;
+#endif
 
         public override void CalculateJitter(int frameIndex, out Vector2 jitter, out bool allowScaling)
         {
@@ -274,6 +283,7 @@ namespace Illusion.Rendering.UnityRHI
             }
 
             io.cameraColor = texArray ? xrOutput : lastOutput;
+            _hasDispatched = true;
             _modeHistory = ActiveQualityMode;
             _presetHistory = ActivePreset;
         }
@@ -342,6 +352,27 @@ namespace Illusion.Rendering.UnityRHI
                 });
             }
 
+            // Seed output with scaled color so C# or native NGX failure never exposes stale or uninitialized data.
+            using (IRasterRenderGraphBuilder builder =
+                renderGraph.AddRasterRenderPass<CopyPassData>(
+                    texArray ? $"IllusionRP DLSS Seed Output Eye {eye}" : "IllusionRP DLSS Seed Output",
+                    out CopyPassData seedData))
+            {
+                seedData.Source = color;
+                seedData.Material = _copyMaterial;
+                seedData.Properties = _copyProperties;
+                builder.UseTexture(color, AccessFlags.Read);
+                builder.SetRenderAttachment(output, 0, AccessFlags.WriteAll);
+                builder.AllowPassCulling(false);
+                builder.SetRenderFunc(static (CopyPassData data, RasterGraphContext rgContext) =>
+                {
+                    data.Properties.Clear();
+                    data.Properties.SetTexture(CopySourceId, data.Source);
+                    rgContext.cmd.DrawProcedural(Matrix4x4.identity, data.Material, 1,
+                        MeshTopology.Triangles, 3, 1, data.Properties);
+                });
+            }
+
             using (IUnsafeRenderGraphBuilder builder =
                 renderGraph.AddUnsafePass<DispatchPassData>(
                     texArray ? $"IllusionRP DLSS Eye {eye}" : "IllusionRP DLSS",
@@ -354,15 +385,15 @@ namespace Illusion.Rendering.UnityRHI
                 builder.UseTexture(color, AccessFlags.Read);
                 builder.UseTexture(depth, AccessFlags.Read);
                 builder.UseTexture(motion, AccessFlags.Read);
-                builder.UseTexture(output, AccessFlags.WriteAll);
+                builder.UseTexture(output, AccessFlags.ReadWrite);
                 builder.AllowPassCulling(false);
                 builder.AllowGlobalStateModification(true);
                 builder.SetRenderFunc(static (DispatchPassData data, UnsafeGraphContext unsafeContext) =>
                 {
-                    CommandBuffer commandBuffer =
-                        CommandBufferHelpers.GetNativeCommandBuffer(unsafeContext.cmd);
                     try
                     {
+                        CommandBuffer commandBuffer =
+                            CommandBufferHelpers.GetNativeCommandBuffer(unsafeContext.cmd);
                         data.Context.Record(commandBuffer, data.Parameters);
                     }
                     catch (Exception exception)
@@ -373,7 +404,6 @@ namespace Illusion.Rendering.UnityRHI
                             IllusionLog.Error($"DLSS: Dispatch failed. {exception}");
                         }
                         data.Context.ResetHistory();
-                        data.Upscaler.BlitFallback(commandBuffer, data.Context.ColorRt, data.Context.OutputRt);
                     }
                 });
             }
@@ -449,19 +479,14 @@ namespace Illusion.Rendering.UnityRHI
 
         private bool ShouldReset() =>
             _modeHistory != ActiveQualityMode ||
-            _presetHistory != ActivePreset;
+            _presetHistory != ActivePreset
+#if !UNITY_EDITOR || UNITY_EDITOR_WIN
+            || (_hasDispatched && (RhiCore.DlssLastCreateResult < 0 || RhiCore.DlssLastEvaluateResult < 0))
+#endif
+            ;
 
         private static long MakeContextKey(int cameraInstanceId, int eye) =>
             cameraInstanceId + eye * 100000L;
-
-        private void BlitFallback(CommandBuffer commandBuffer, RenderTexture source, RenderTexture destination)
-        {
-            _copyProperties.Clear();
-            _copyProperties.SetTexture(CopySourceId, source);
-            commandBuffer.SetRenderTarget(destination);
-            commandBuffer.DrawProcedural(Matrix4x4.identity, _copyMaterial, 1,
-                MeshTopology.Triangles, 3, 1, _copyProperties);
-        }
 
         private void PruneDeadContexts()
         {

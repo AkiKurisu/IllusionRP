@@ -1,4 +1,4 @@
-#if ENABLE_UPSCALER_FRAMEWORK && (!UNITY_EDITOR || UNITY_EDITOR_WIN)
+#if ENABLE_UPSCALER_FRAMEWORK
 using UnityEngine;
 using UnityEngine.Rendering;
 using global::UnityRhi;
@@ -27,8 +27,14 @@ namespace Illusion.Rendering.UnityRHI
         private static bool QueryOptimalSettings(int outputWidth, int outputHeight,
             DLSSQualityMode mode, out int renderWidth, out int renderHeight)
         {
+#if !UNITY_EDITOR || UNITY_EDITOR_WIN
             return RhiCore.QueryDlssOptimalSettings(outputWidth, outputHeight,
                 (UpscalerMode)mode, out renderWidth, out renderHeight);
+#else
+            renderWidth = outputWidth;
+            renderHeight = outputHeight;
+            return false;
+#endif
         }
     }
 }
