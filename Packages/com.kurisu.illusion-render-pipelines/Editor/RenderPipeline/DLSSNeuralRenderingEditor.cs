@@ -9,6 +9,7 @@ namespace Illusion.Rendering.Editor
         private SerializedDataParameter _enable;
         private SerializedDataParameter _preset;
         private SerializedDataParameter _style;
+        private SerializedDataParameter _workingScale;
         private SerializedDataParameter _intensity;
         private SerializedDataParameter _localToneStrength;
         private SerializedDataParameter _localStructureStrength;
@@ -27,6 +28,7 @@ namespace Illusion.Rendering.Editor
             _enable = Unpack(properties.Find(volume => volume.enable));
             _preset = Unpack(properties.Find(volume => volume.preset));
             _style = Unpack(properties.Find(volume => volume.style));
+            _workingScale = Unpack(properties.Find(volume => volume.workingScale));
             _intensity = Unpack(properties.Find(volume => volume.intensity));
             _localToneStrength = Unpack(properties.Find(volume => volume.localToneStrength));
             _localStructureStrength = Unpack(properties.Find(volume => volume.localStructureStrength));
@@ -47,6 +49,7 @@ namespace Illusion.Rendering.Editor
 
             PropertyField(_preset);
             PropertyField(_style);
+            PropertyField(_workingScale);
             PropertyField(_intensity);
             PropertyField(_localToneStrength);
             PropertyField(_localStructureStrength);

@@ -6,6 +6,7 @@ namespace Illusion.Rendering
     {
         internal readonly DLSSNeuralRenderingPreset Preset;
         internal readonly DLSSNeuralRenderingStyle Style;
+        internal readonly float WorkingScale;
         internal readonly float Intensity;
         internal readonly float LocalToneStrength;
         internal readonly float LocalStructureStrength;
@@ -23,6 +24,7 @@ namespace Illusion.Rendering
         {
             Preset = volume.preset.value;
             Style = volume.style.value;
+            WorkingScale = volume.workingScale.value;
             Intensity = volume.intensity.value;
             LocalToneStrength = volume.localToneStrength.value;
             LocalStructureStrength = volume.localStructureStrength.value;

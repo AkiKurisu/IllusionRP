@@ -150,6 +150,9 @@ namespace Illusion.Rendering.UnityRHI
             private static readonly int InputDepthId = UnityEngine.Shader.PropertyToID("_DLSSNeuralRenderingInputDepth");
             private static readonly int InputMotionId = UnityEngine.Shader.PropertyToID("_DLSSNeuralRenderingInputMotion");
             private static readonly int InputMotionScaleId = UnityEngine.Shader.PropertyToID("_DLSSNeuralRenderingInputMotionScale");
+            private static readonly int DownsampleOffsetId = UnityEngine.Shader.PropertyToID("_DLSSNeuralRenderingDownsampleOffset");
+            private static readonly int LowResColorId = UnityEngine.Shader.PropertyToID("_DLSSNeuralRenderingLowResColor");
+            private static readonly int WorkingTexelSizeId = UnityEngine.Shader.PropertyToID("_DLSSNeuralRenderingWorkingTexelSize");
             private static readonly int OutputId = UnityEngine.Shader.PropertyToID("_DLSSNeuralRenderingOutput");
             private static readonly int DebugModeId = UnityEngine.Shader.PropertyToID("_DLSSNeuralRenderingDebugMode");
             private static readonly int DebugMotionScaleXId = UnityEngine.Shader.PropertyToID("_DLSSNeuralRenderingDebugMotionScaleX");
@@ -164,6 +167,7 @@ namespace Illusion.Rendering.UnityRHI
                 public TextureHandle Depth;
                 public TextureHandle Motion;
                 public Vector2 MotionScale;
+                public Vector4 DownsampleOffset;
                 public Material Material;
             }
 
@@ -194,7 +198,11 @@ namespace Illusion.Rendering.UnityRHI
 
             private sealed class ResolvePassData
             {
+                public TextureHandle SourceColor;
+                public TextureHandle LowResColor;
                 public TextureHandle Output;
+                public Vector4 WorkingTexelSize;
+                public bool Scaled;
                 public Material Material;
             }
 
@@ -256,10 +264,20 @@ namespace Illusion.Rendering.UnityRHI
 
                 UnityEngine.Rendering.RenderGraphModule.TextureDesc sourceDesc =
                     renderGraph.GetTextureDesc(sourceColor);
-                int width = sourceDesc.width;
-                int height = sourceDesc.height;
-                if (width <= 0 || height <= 0)
+                int sourceWidth = sourceDesc.width;
+                int sourceHeight = sourceDesc.height;
+                if (sourceWidth <= 0 || sourceHeight <= 0)
                     return;
+
+                float workingScale = Mathf.Clamp(settings.WorkingScale, 0.5f, 1f);
+                int width = sourceWidth;
+                int height = sourceHeight;
+                if (workingScale < 0.999f && sourceWidth >= 128 && sourceHeight >= 128)
+                {
+                    width = Math.Clamp((Mathf.RoundToInt(sourceWidth * workingScale) + 1) & ~1, 64, sourceWidth);
+                    height = Math.Clamp((Mathf.RoundToInt(sourceHeight * workingScale) + 1) & ~1, 64, sourceHeight);
+                }
+                bool scaled = width < sourceWidth || height < sourceHeight;
 
                 DLSSNeuralRenderingCameraContext context;
                 try
@@ -289,6 +307,9 @@ namespace Illusion.Rendering.UnityRHI
                     passData.Depth = sourceDepth;
                     passData.Motion = sourceMotion;
                     passData.MotionScale = motionScale;
+                    passData.DownsampleOffset = scaled
+                        ? new Vector4(0.25f / width, 0.25f / height, 1f, 0f)
+                        : Vector4.zero;
                     passData.Material = _feature._prepareMaterial;
                     builder.UseTexture(sourceColor, AccessFlags.Read);
                     builder.UseTexture(sourceDepth, AccessFlags.Read);
@@ -306,6 +327,7 @@ namespace Illusion.Rendering.UnityRHI
                         data.Material.SetTexture(InputDepthId, data.Depth);
                         data.Material.SetTexture(InputMotionId, data.Motion);
                         data.Material.SetVector(InputMotionScaleId, data.MotionScale);
+                        data.Material.SetVector(DownsampleOffsetId, data.DownsampleOffset);
                         rgContext.cmd.DrawProcedural(Matrix4x4.identity, data.Material, 0,
                             MeshTopology.Triangles, 3, 1);
                     });
@@ -393,23 +415,52 @@ namespace Illusion.Rendering.UnityRHI
                     });
                 }
 
+                TextureHandle resolveTarget = color;
+                if (scaled)
+                {
+                    UnityEngine.Rendering.RenderGraphModule.TextureDesc resolveDesc = sourceDesc;
+                    resolveDesc.clearBuffer = false;
+                    resolveDesc.msaaSamples = MSAASamples.None;
+                    resolveDesc.name = "_DLSSNeuralRenderingResolved";
+                    resolveTarget = renderGraph.CreateTexture(resolveDesc);
+                }
+
                 using (IRasterRenderGraphBuilder builder =
                     renderGraph.AddRasterRenderPass<ResolvePassData>("DLSS Neural Rendering Resolve Display sRGB",
-                        out ResolvePassData passData, profilingSampler))
+                        out ResolvePassData passData))
                 {
+                    passData.SourceColor = sourceColor;
+                    passData.LowResColor = color;
                     passData.Output = output;
+                    passData.WorkingTexelSize = new Vector4(width, height, 1f / width, 1f / height);
+                    passData.Scaled = scaled;
                     passData.Material = _feature._resolveMaterial;
                     builder.UseTexture(output, AccessFlags.Read);
-                    builder.SetRenderAttachment(color, 0, AccessFlags.WriteAll);
+                    if (scaled)
+                    {
+                        builder.UseTexture(sourceColor, AccessFlags.Read);
+                        builder.UseTexture(color, AccessFlags.Read);
+                    }
+                    builder.SetRenderAttachment(resolveTarget, 0, AccessFlags.WriteAll);
                     builder.AllowPassCulling(false);
                     builder.SetRenderFunc(static (ResolvePassData data, RasterGraphContext rgContext) =>
                     {
                         data.Material.SetTexture(OutputId, data.Output);
+                        if (data.Scaled)
+                        {
+                            data.Material.SetTexture(InputColorId, data.SourceColor);
+                            data.Material.SetTexture(LowResColorId, data.LowResColor);
+                            data.Material.SetVector(WorkingTexelSizeId, data.WorkingTexelSize);
+                            rgContext.cmd.DrawProcedural(Matrix4x4.identity, data.Material, 3,
+                                MeshTopology.Triangles, 3, 1);
+                            return;
+                        }
+
                         rgContext.cmd.DrawProcedural(Matrix4x4.identity, data.Material, 1,
                             MeshTopology.Triangles, 3, 1);
                     });
                 }
-                resources.cameraColor = color;
+                resources.cameraColor = resolveTarget;
             }
         }
     }

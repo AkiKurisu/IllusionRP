@@ -58,6 +58,10 @@ namespace Illusion.Rendering
         public DLSSNeuralRenderingPresetParameter preset = new(DLSSNeuralRenderingPreset.Default);
         public DLSSNeuralRenderingStyleParameter style = new(DLSSNeuralRenderingStyle.Default);
 
+        [DisplayInfo(name = "Working Scale")]
+        [Tooltip("Internal resolution scale for DLSS Neural Rendering. Values below 1 run NR at reduced resolution and transfer its residual back onto the full-resolution image.")]
+        public ClampedFloatParameter workingScale = new(0.67f, 0.5f, 1f);
+
         [Tooltip("Overall Neural Rendering intensity.")]
         public ClampedFloatParameter intensity = new(1f, 0f, 2f);
 
