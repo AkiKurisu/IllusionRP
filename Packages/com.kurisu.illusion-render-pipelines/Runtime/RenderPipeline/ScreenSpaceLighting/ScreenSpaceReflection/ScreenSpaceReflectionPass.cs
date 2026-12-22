@@ -46,11 +46,11 @@ namespace Illusion.Rendering
 
         private readonly int _accumulateSmoothSpeedRejectionBothDebugKernel;
 
-        private static readonly ProfilingSampler _tracingSampler = new("Tracing");
+        private static readonly ProfilingSampler _tracingSampler = new("SSR Tracing");
 
-        private static readonly ProfilingSampler _reprojectionSampler = new("Reprojection");
+        private static readonly ProfilingSampler _reprojectionSampler = new("SSR Reprojection");
         
-        private static readonly ProfilingSampler _accumulationSampler = new("Accumulation");
+        private static readonly ProfilingSampler _accumulationSampler = new("SSR Accumulation (Compute)");
 
         private ScreenSpaceReflectionVariables _variables;
 

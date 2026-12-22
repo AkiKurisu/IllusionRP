@@ -14,6 +14,8 @@ namespace Illusion.Rendering
                 
         private readonly ProfilingSampler _copyHistorySampler = new("Copy History");
 
+        private readonly ProfilingSampler _copyToMip0Sampler = new("Color Pyramid Copy Mip0");
+
         public ColorPyramidPass(IllusionRendererData rendererData)
         {
             _rendererData = rendererData;
@@ -96,7 +98,7 @@ namespace Illusion.Rendering
 
             // Pass 1: Copy source to pyramid mip 0 using fragment shader (RasterPass)
             using (var builder = renderGraph.AddRasterRenderPass<CopyMip0PassData>("Copy Source to Color Pyramid Mip0", 
-                out var copyPassData, new ProfilingSampler("Copy to Mip0")))
+                out var copyPassData, _copyToMip0Sampler))
             {
                 builder.UseTexture(cameraColor);
                 copyPassData.Source = cameraColor;
