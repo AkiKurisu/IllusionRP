@@ -151,7 +151,7 @@ namespace Illusion.Rendering.PostProcessing
             bool useTextureMask = _exposure.meteringMode.value == MeteringMode.MaskWeighted && _exposure.weightTextureMask.value != null;
             _textureMeteringMask = useTextureMask ? _exposure.weightTextureMask.value : Texture2D.whiteTexture;
             
-            _exposure.ComputeProceduralMeteringParams(cameraData.camera, out _proceduralMaskParams, out _proceduralMaskParams2);
+            _exposure.ComputeProceduralMeteringParams(cameraData.cameraTargetDescriptor.width, cameraData.cameraTargetDescriptor.height, out _proceduralMaskParams, out _proceduralMaskParams2);
             
             // exposureMode = m_Exposure.mode.value;
             // bool isHistogramBased = m_Exposure.mode.value == ExposureMode.AutomaticHistogram;
@@ -516,8 +516,8 @@ namespace Illusion.Rendering.PostProcessing
                 passData.EmptyHistogram = _emptyHistogram;
                 
                 passData.HistogramBuffer = _rendererData.HistogramBuffer;
-                passData.CameraWidth = cameraData.camera.pixelWidth;
-                passData.CameraHeight = cameraData.camera.pixelHeight;
+                passData.CameraWidth = cameraData.cameraTargetDescriptor.width;
+                passData.CameraHeight = cameraData.cameraTargetDescriptor.height;
             }
         }
 

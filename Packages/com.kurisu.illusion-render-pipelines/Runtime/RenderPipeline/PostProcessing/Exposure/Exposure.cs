@@ -188,29 +188,12 @@ namespace Illusion.Rendering.PostProcessing
             return true;
         }
         
-        public void ComputeProceduralMeteringParams(Camera camera, out Vector4 proceduralParams1, out Vector4 proceduralParams2)
+        public void ComputeProceduralMeteringParams(int actualWidth, int actualHeight, out Vector4 proceduralParams1, out Vector4 proceduralParams2)
         {
             Vector2 proceduralCenter = this.proceduralCenter.value;
-            // if (camera.exposureTarget != null && m_Exposure.centerAroundExposureTarget.value)
-            // {
-            //     var transform = camera.exposureTarget.transform;
-            //     // Transform in screen space
-            //     Vector3 targetLocation = transform.position;
-            //     var ndcLoc = camera.mainViewConstants.viewProjMatrix * (targetLocation);
-            //     ndcLoc.x /= ndcLoc.w;
-            //     ndcLoc.y /= ndcLoc.w;
-            //
-            //     Vector2 targetUV = new Vector2(ndcLoc.x, ndcLoc.y) * 0.5f + new Vector2(0.5f, 0.5f);
-            //     targetUV.y = 1.0f - targetUV.y;
-            //
-            //     proceduralCenter += targetUV;
-            // }
 
             proceduralCenter.x = Mathf.Clamp01(proceduralCenter.x);
             proceduralCenter.y = Mathf.Clamp01(proceduralCenter.y);
-
-            var actualWidth = camera.pixelWidth;
-            var actualHeight = camera.pixelHeight;
             proceduralCenter.x *= actualWidth;
             proceduralCenter.y *= actualHeight;
 

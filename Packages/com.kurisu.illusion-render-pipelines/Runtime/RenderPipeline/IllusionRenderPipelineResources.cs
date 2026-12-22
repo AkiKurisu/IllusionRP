@@ -11,6 +11,9 @@ namespace Illusion.Rendering
 
         public Shader preIntegratedFGD_GGXDisneyDiffuseShader;
 
+        [Header("DLSS Super Resolution")]
+        public Shader dlssPrepareInputsShader;
+
         [Header("DLSS Neural Rendering")]
         public Shader dlssNeuralRenderingPrepareInputsShader;
 

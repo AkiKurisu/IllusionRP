@@ -258,5 +258,7 @@ namespace UnityEngine.Rendering.Universal
         {
             return RenderingLayerUtils.ToValidRenderingLayers(maxValue);
         }
+
+        public static ContextContainer GetFrameData(this ScriptableRenderer renderer) => renderer?.frameData;
     }
 }

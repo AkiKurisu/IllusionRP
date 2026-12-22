@@ -190,8 +190,8 @@ namespace Illusion.Rendering
             float edgeFadeRcpLength = Mathf.Min(1.0f / screenFadeDistance, float.MaxValue);
             var SSR_ProjectionMatrix = GL.GetGPUProjectionMatrix(cameraData.camera.projectionMatrix, false);
             var HalfCameraSize = new Vector2(
-                (int)(cameraData.camera.pixelWidth * 0.5f),
-                (int)(cameraData.camera.pixelHeight * 0.5f));
+                (int)(cameraData.cameraTargetDescriptor.width * 0.5f),
+                (int)(cameraData.cameraTargetDescriptor.height * 0.5f));
             int downsampleDivider = volume.DownSample.value ? 2 : 1;
 
             Matrix4x4 warpToScreenSpaceMatrix = Matrix4x4.identity;

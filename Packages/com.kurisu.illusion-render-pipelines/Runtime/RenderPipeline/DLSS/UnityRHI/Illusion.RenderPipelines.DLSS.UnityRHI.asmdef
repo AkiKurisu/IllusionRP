@@ -1,0 +1,30 @@
+{
+  "name": "Illusion.RenderPipelines.DLSS.UnityRHI",
+  "rootNamespace": "Illusion.Rendering.UnityRHI",
+  "references": [
+    "GUID:bfc869a05342f004ba5c103275ee3e63",
+    "GUID:f024b5ee6a3a27e4fb89eb802254c52d",
+    "GUID:df380645f10b7bc4b97d4f5eb6303d95",
+    "GUID:15fc0a57446b3144c949da3e2b9737a9"
+  ],
+  "includePlatforms": [
+    "Editor",
+    "WindowsStandalone64"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "ILLUSION_DLSS_UPSCALER"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.kurisu.unityrhi",
+      "expression": "[1.0.0,2.0.0)",
+      "define": "ILLUSION_DLSS_UPSCALER"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -71,7 +71,6 @@ namespace Illusion.Rendering.Shadows
         {
             var resource = frameData.Get<UniversalResourceData>();
             var cameraData = frameData.Get<UniversalCameraData>();
-            var camera = cameraData.camera;
 
             PrepareTexture(cameraData);
                 
@@ -99,8 +98,8 @@ namespace Illusion.Rendering.Shadows
                 passData.DepthTexture = depthHandle;
                 builder.UseTexture(contactShadowHandle, AccessFlags.Write);
                 passData.ContactShadowRT = contactShadowHandle;
-                passData.DispatchX = Mathf.CeilToInt(camera.pixelWidth / 8.0f);
-                passData.DispatchY = Mathf.CeilToInt(camera.pixelHeight / 8.0f);
+                passData.DispatchX = Mathf.CeilToInt(cameraData.cameraTargetDescriptor.width / 8.0f);
+                passData.DispatchY = Mathf.CeilToInt(cameraData.cameraTargetDescriptor.height / 8.0f);
 
                 builder.AllowPassCulling(false);
 
