@@ -34,9 +34,7 @@ namespace Illusion.Rendering.Shadows
 
         private RTHandle _normalBuffer;
 
-        private RTHandle _distanceBuffer;
-
-        private RTHandle _intermediateBuffer;
+        private GraphicsFormat _denoiseFormat;
 
         private readonly ProfilingSampler _profilingSampler;
 
@@ -53,19 +51,17 @@ namespace Illusion.Rendering.Shadows
 
         private void PrepareTextures(UniversalCameraData cameraData)
         {
+            _denoiseFormat = SystemInfo.IsFormatSupported(GraphicsFormat.R8_UNorm, GraphicsFormatUsage.LoadStore)
+                ? GraphicsFormat.R8_UNorm
+                : GraphicsFormat.R16_SFloat;
+
             var desc = cameraData.cameraTargetDescriptor;
             desc.enableRandomWrite = true;
             desc.depthBufferBits = 0;
             desc.msaaSamples = 1;
-            desc.graphicsFormat = GraphicsFormat.R16G16B16A16_SFloat;
+            desc.graphicsFormat = _denoiseFormat;
 
-            // Temporary buffers
-            RenderingUtils.ReAllocateHandleIfNeeded(ref _intermediateBuffer, desc, name: "Intermediate buffer");
-
-            // Output buffer
             RenderingUtils.ReAllocateHandleIfNeeded(ref _rendererData.ContactShadowsDenoisedRT, desc, name: "Denoised Buffer");
-            // TODO: Add distance based denoise support
-            // _distanceBuffer = null;
         }
 
         private void PrepareDenoiseParameters(UniversalCameraData cameraData)
@@ -74,7 +70,6 @@ namespace Illusion.Rendering.Shadows
             var contactShadows = VolumeManager.instance.stack.GetComponent<ContactShadows>();
 
             _cameraFov = camera.fieldOfView * Mathf.PI / 180.0f;
-            // Convert the angular diameter of the directional light to radians (from degrees)
             const float angularDiameter = 2.5f;
             _lightAngle = angularDiameter * Mathf.PI / 180.0f;
             _kernelSize = contactShadows.filterSizeTraced.value;
@@ -92,13 +87,9 @@ namespace Illusion.Rendering.Shadows
             
             var resource = frameData.Get<UniversalResourceData>();
             var cameraData = frameData.Get<UniversalCameraData>();
-            // TODO: Replace with TransientTexture
             PrepareTextures(cameraData);
-            
-            // Prepare parameters
             PrepareDenoiseParameters(cameraData);
 
-            // Import depth and normal textures
             TextureHandle depthHandle = resource.cameraDepthTexture;
             if (frameData.Contains<TransparentDepthData>())
             {
@@ -108,12 +99,15 @@ namespace Illusion.Rendering.Shadows
             }
             TextureHandle normalHandle = resource.cameraNormalsTexture;
 
-            // Import input and output textures
             TextureHandle noisyHandle = renderGraph.ImportTexture(_rendererData.ContactShadowsRT);
             TextureHandle denoisedHandle = renderGraph.ImportTexture(_rendererData.ContactShadowsDenoisedRT);
-            TextureHandle intermediateHandle = renderGraph.ImportTexture(_intermediateBuffer);
-            
-            // Call denoiser RenderGraph version - writes directly to output
+            TextureHandle intermediateHandle = renderGraph.CreateTexture(new TextureDesc(_texWidth, _texHeight)
+            {
+                colorFormat = _denoiseFormat,
+                enableRandomWrite = true,
+                name = "Contact Shadow Denoise Intermediate"
+            });
+
             _denoiser.DenoiseBuffer(renderGraph,
                 depthHandle, normalHandle, 
                 noisyHandle, intermediateHandle, denoisedHandle,
@@ -124,7 +118,6 @@ namespace Illusion.Rendering.Shadows
 
         public void Dispose()
         {
-            _intermediateBuffer?.Release();
         }
     }
 }
