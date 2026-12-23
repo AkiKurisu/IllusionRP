@@ -108,6 +108,7 @@ namespace Illusion.Rendering
                     RenderingUtils.CreateRendererListObjectsWithError(renderGraph, ref renderingData.cullResults, camera, filterSettings, sortFlags, ref passData.ObjectsWithErrorRendererListHdl);
                 }
             }
+#if !UNITY_6000_4_OR_NEWER
             else
             {
                 if (activeDebugHandler != null)
@@ -120,6 +121,7 @@ namespace Illusion.Rendering
                     RenderingUtils.CreateRendererListObjectsWithError(context, ref renderingData.cullResults, camera, filterSettings, sortFlags, ref passData.ObjectsWithErrorRendererList);
                 }
             }
+#endif
         }
 
         private static void ExecutePass(RasterCommandBuffer cmd, PassData data, RendererList rendererList, RendererList objectsWithErrorRendererList, UniversalCameraData cameraData, bool yFlip)

@@ -603,7 +603,7 @@ namespace Illusion.Rendering.Shadows
             
             // The camera need to be setup again after the shadows since those passes override some settings
             UniversalRenderer renderer = (UniversalRenderer)cameraData.renderer;
-            renderer.SetupRenderGraphCameraProperties(renderGraph, resource.activeColorTexture);
+            renderer.RestoreCameraProperties(renderGraph, resource.activeColorTexture);
         }
 
         private void InitPassData(ref PassData passData)
@@ -705,7 +705,12 @@ namespace Illusion.Rendering.Shadows
             if (!light || !supportsSoftShadows || light.shadows != LightShadows.Soft)
                 return 0.0f;
 
+#if UNITY_6000_7_OR_NEWER
+            ShadowUtils.GetMainLightShadowParams(light, true, out float softShadows, out _);
+            return softShadows;
+#else
             return ShadowUtils.SoftShadowQualityToShaderProperty(light, true);
+#endif
         }
 
         private static void DrawShadow(RasterCommandBuffer cmd, PassData data, int casterIndex, RectInt viewportRect,

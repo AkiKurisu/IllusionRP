@@ -447,8 +447,26 @@ namespace Illusion.Rendering
                 _rayTracedGlobalIlluminationPass.UpdateScene(cameraData.camera);
         }
 
+#if UNITY_6000_7_OR_NEWER && (SURFACE_CACHE_SUPPORTED || UNITY_EDITOR)
+        // Surface Cache GI turns on _SCREEN_SPACE_IRRADIANCE, and the lit shaders here still call the URP 17.3 SAMPLE_GI.
+        private static void ReportSurfaceCache(ScriptableRenderer renderer)
+        {
+            ScriptableRendererData data = UniversalRenderingUtility.GetRendererData(UniversalRenderPipeline.asset, renderer);
+            if (!data) return;
+            foreach (ScriptableRendererFeature feature in data.rendererFeatures)
+            {
+                if (feature is SurfaceCacheGIRendererFeature { isActive: true })
+                    IllusionLog.ErrorOnce("SurfaceCache:" + data.name,
+                        $"URP's Surface Cache GI is not supported: IllusionRP's lit shaders fail to compile while it is on. Remove or disable '{feature.name}' on '{data.name}'.", data);
+            }
+        }
+#endif
+
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
+#if UNITY_6000_7_OR_NEWER && (SURFACE_CACHE_SUPPORTED || UNITY_EDITOR)
+            ReportSurfaceCache(renderer);
+#endif
             var config = IllusionRuntimeRenderingConfig.Get();
             var offscreenCapture = OffscreenCaptureSession.Get(renderingData.cameraData.camera);
             bool isPreviewCamera = renderingData.cameraData.cameraType == CameraType.Preview;

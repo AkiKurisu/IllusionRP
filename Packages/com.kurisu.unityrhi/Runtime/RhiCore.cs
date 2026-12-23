@@ -10,8 +10,11 @@ namespace UnityRhi
     {
         private static IntPtr s_RenderEventFunc;
 
+        // The native plugin only exists on Windows; without this check every caller would throw DllNotFoundException elsewhere.
+        private static readonly bool s_IsD3D12Device = SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D12;
+
         /// <summary>True once the native plugin has initialized on a D3D12 device.</summary>
-        public static bool IsD3D12Active => NativeMethods.UnityRhiIsD3D12Active() != 0;
+        public static bool IsD3D12Active => s_IsD3D12Device && NativeMethods.UnityRhiIsD3D12Active() != 0;
 
         public static int NativeApiVersion => NativeMethods.UnityRhiGetApiVersion();
 

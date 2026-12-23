@@ -18,7 +18,8 @@
 #endif
 
 #if !defined(__cplusplus)
-#if defined(TARGET_D3D12)
+// @IllusionRP: DXC's SPIR-V backend does not implement static_assert. Unity preprocesses without -spirv, so __spirv__ alone misses it.
+#if defined(TARGET_D3D12) && !defined(__spirv__) && !defined(SHADER_API_VULKAN)
 #define STATIC_ASSERT(X) _Static_assert(X, "failed static assert")
 #else
 #define STATIC_ASSERT(X)

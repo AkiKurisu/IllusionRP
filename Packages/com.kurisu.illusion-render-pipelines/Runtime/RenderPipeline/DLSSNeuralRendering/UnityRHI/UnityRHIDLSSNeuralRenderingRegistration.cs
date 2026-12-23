@@ -12,6 +12,9 @@ namespace Illusion.Rendering.UnityRHI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Register()
         {
+            // UnityRHI only runs on D3D12, and other backends compiled into the editor register into the same slots.
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Direct3D12)
+                return;
             DLSSNeuralRenderingBackendLoader.Register(shader => new UnityRHIDLSSNeuralRenderingBackend(shader),
                 UnityRHIDLSSNeuralRenderingBackend.GetStatus);
         }

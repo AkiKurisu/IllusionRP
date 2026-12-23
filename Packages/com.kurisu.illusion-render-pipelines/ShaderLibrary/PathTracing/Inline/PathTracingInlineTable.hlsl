@@ -31,7 +31,9 @@ uint3 UnityRayTracingFetchTriangleIndices(uint primitiveIndex)
     return indices;
 }
 
-#if defined(ILLUSION_INLINE_RAYGEN)
+// Not in Vulkan callables: on NVIDIA (615.78), a pipeline with a callable that makes real calls hangs the GPU once callable data
+// passes 128 bytes, even if that callable never runs.
+#if defined(ILLUSION_INLINE_RAYGEN) && !defined(ILLUSION_INLINE_CALLABLES)
 [noinline]
 #endif
 float4 PathTracingInlineFetchPackedAttribute(uint bufferIndex, uint address, uint dimension, uint format)
@@ -94,7 +96,7 @@ float4 PathTracingInlineSampleGrad(uint textureSlot, uint samplerSlot, float2 uv
         return _PathTracingInlineTextures[NonUniformResourceIndex(entry & PT_INLINE_INDEX_MASK)].SampleGrad(sampler_PathTracingInline_Trilinear_Repeat_Aniso16, uv, gradX, gradY);
     return PathTracingInlineSampleGradResolved(entry, state, uv, gradX, gradY);
 }
-#if defined(ILLUSION_INLINE_RAYGEN)
+#if defined(ILLUSION_INLINE_RAYGEN) && !defined(ILLUSION_INLINE_CALLABLES)
 [noinline]
 #endif
 float4 PathTracingInlineSampleGradResolved(uint entry, uint samplerState, float2 uv, float2 gradX, float2 gradY)
@@ -126,7 +128,7 @@ float4 PathTracingInlineSampleLevel(uint textureSlot, uint samplerSlot, float2 u
         return _PathTracingInlineTextures[NonUniformResourceIndex(entry & PT_INLINE_INDEX_MASK)].SampleLevel(sampler_PathTracingInline_Trilinear_Repeat_Aniso16, uv, lod);
     return PathTracingInlineSampleLevelResolved(entry, state, uv, lod);
 }
-#if defined(ILLUSION_INLINE_RAYGEN)
+#if defined(ILLUSION_INLINE_RAYGEN) && !defined(ILLUSION_INLINE_CALLABLES)
 [noinline]
 #endif
 float4 PathTracingInlineSampleLevelResolved(uint entry, uint samplerState, float2 uv, float lod)

@@ -13,6 +13,7 @@ namespace Illusion.Rendering.Editor
 {
     internal readonly struct PRTBakeInstance
     {
+        internal readonly Renderer Renderer;
         internal readonly Mesh Mesh;
         internal readonly Matrix4x4 LocalToWorld;
         internal readonly Material Material;
@@ -25,6 +26,7 @@ namespace Illusion.Rendering.Editor
         internal PRTBakeInstance(Renderer renderer, Mesh mesh, Matrix4x4 localToWorld, Material material, MaterialPropertyBlock properties,
             int submeshIndex, uint materialKey)
         {
+            Renderer = renderer;
             Mesh = mesh;
             LocalToWorld = localToWorld;
             Material = material;
@@ -72,6 +74,7 @@ namespace Illusion.Rendering.Editor
             Hash128 geometry = default, materials = default;
             Bounds geometryBounds = default;
             bool hasBounds = false;
+            RequirePathTracingPasses(renderers);
             try
             {
                 foreach (Renderer renderer in renderers.OrderBy(r => GlobalObjectId.GetGlobalObjectIdSlow(r).ToString(), StringComparer.Ordinal))
@@ -156,10 +159,29 @@ namespace Illusion.Rendering.Editor
             catch { Dispose(); throw; }
         }
 
+        // Reports every material the capture can't trace in one error, instead of stopping at the first.
+        private static void RequirePathTracingPasses(Renderer[] renderers)
+        {
+            var missing = new List<string>();
+            var seen = new HashSet<Material>();
+            foreach (Renderer renderer in renderers)
+            {
+                if (!renderer.enabled || renderer.forceRenderingOff || !renderer.gameObject.activeInHierarchy || renderer is ParticleSystemRenderer) continue;
+                foreach (Material material in renderer.sharedMaterials)
+                {
+                    if (!material || !material.shader || PathTracingPass.HasMaterialPass(material) || !seen.Add(material)) continue;
+                    missing.Add($"  {material.name} ({material.shader.name}), first used by {renderer.name}");
+                }
+            }
+            if (missing.Count == 0) return;
+            throw new NotSupportedException($"PRT capture can't trace {missing.Count} material(s) whose shader has no {PathTracingPass.MaterialPassName} pass. " +
+                "Move them to an IllusionRP shader (Hybrid Lit, HD Lit) or clear Contribute GI on their renderers:\n" + string.Join("\n", missing));
+        }
+
         private static void RequirePathTracingPass(Material material)
         {
             if (!material.shader) throw new InvalidOperationException($"PRT capture material '{material.name}' has no shader.");
-            if (material.FindPass(PathTracingPass.MaterialPassName) < 0)
+            if (!PathTracingPass.HasMaterialPass(material))
                 throw new NotSupportedException($"PRT capture requires a {PathTracingPass.MaterialPassName} pass for '{material.shader.name}' ({material.name}).");
             ShaderMessage[] errors = ShaderUtil.GetShaderMessages(material.shader)
                 .Where(message => message.severity == ShaderCompilerMessageSeverity.Error).ToArray();

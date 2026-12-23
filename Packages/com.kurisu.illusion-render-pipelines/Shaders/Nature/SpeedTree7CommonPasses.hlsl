@@ -196,7 +196,7 @@ half4 SpeedTree7FragDepth(SpeedTreeVertexDepthOutput input) : SV_Target
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     half2 uv = input.uvHueVariation.xy;
-    half4 diffuse = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_MainTex, sampler_MainTex));
+    half4 diffuse = half4(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv));
     diffuse.a *= _Color.a;
 
     #ifdef SPEEDTREE_ALPHATEST
@@ -221,7 +221,7 @@ half4 SpeedTree7FragDepthNormal(SpeedTreeVertexDepthNormalOutput input) : SV_Tar
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     half2 uv = input.uvHueVariation.xy;
-    half4 diffuse = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_MainTex, sampler_MainTex));
+    half4 diffuse = half4(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv));
     diffuse.a *= _Color.a;
 
     #ifdef SPEEDTREE_ALPHATEST
@@ -233,10 +233,10 @@ half4 SpeedTree7FragDepthNormal(SpeedTreeVertexDepthNormalOutput input) : SV_Tar
     #endif
 
     #if defined(EFFECT_BUMP)
-        half3 normalTS = SampleNormal(uv, TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap));
+        half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uv), half(1.0));
         #ifdef GEOM_TYPE_BRANCH_DETAIL
             half4 detailColor = SAMPLE_TEXTURE2D(_DetailTex, sampler_DetailTex, input.detail.xy);
-            half3 detailNormal = SampleNormal(input.detail.xy, TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap));
+            half3 detailNormal = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, input.detail.xy), half(1.0));
             normalTS = lerp(normalTS, detailNormal, input.detail.z < 2.0f ? saturate(input.detail.z) : detailColor.a);
         #endif
 

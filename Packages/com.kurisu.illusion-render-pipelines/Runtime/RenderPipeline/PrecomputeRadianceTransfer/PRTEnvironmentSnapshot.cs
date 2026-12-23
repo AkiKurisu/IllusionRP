@@ -200,7 +200,7 @@ namespace Illusion.Rendering.PRTGI
             });
             }
             if (camera.renderer is UniversalRenderer renderer)
-                renderer.SetupRenderGraphCameraProperties(graph, cameraColor);
+                renderer.RestoreCameraProperties(graph, cameraColor);
             return cube;
         }
 

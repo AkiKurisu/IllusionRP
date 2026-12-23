@@ -134,7 +134,7 @@ namespace Illusion.Rendering
         [Tooltip("Maximum luminance of a secondary sample, relative to the radiance that exposure maps to middle gray. 0 keeps the estimate unbiased but lets rare caustic paths spread through resampling.")]
         public MinFloatParameter radianceClamp = new(100.0f, 0.0f);
 
-        [Tooltip("The NRD denoiser of the indirect lighting. It needs the UnityRHI package and Direct3D 12.")]
+        [Tooltip("The NRD denoiser of the indirect lighting. It needs the UnityRHI package on Direct3D 12, or io.davud.vulkan-rt on Vulkan.")]
         public RayTracedGIDenoiserParameter denoiser = new(RayTracedGIDenoiser.Relax);
     }
 }

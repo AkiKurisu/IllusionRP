@@ -82,6 +82,10 @@ namespace Illusion.Rendering.PathTracing
 
         private int _seenUnsavedVersion;
 
+#if UNITY_EDITOR
+        private int _seenPlayModeChanges;
+#endif
+
         public PathTracingInstanceTable()
         {
             _tracker.TrackSceneObjects<MeshRenderer>();
@@ -130,6 +134,17 @@ namespace Illusion.Rendering.PathTracing
         public void Update(RayTracingAccelerationStructure accelerationStructure, int layerMask)
         {
             _layerMask = layerMask;
+#if UNITY_EDITOR
+            // Records of the play scene describe its static batches; rescan instead of reusing them.
+            if (_seenPlayModeChanges != PathTracingPass.PlayModeChanges)
+            {
+                _seenPlayModeChanges = PathTracingPass.PlayModeChanges;
+                foreach (var record in _records.Values)
+                    Unreference(record);
+                _records.Clear();
+                _scanned = false;
+            }
+#endif
             bool contentChanged = _scanned ? ApplyChanges() : Scan();
             if (_scatteringVersion != PathTracingScatteringGroup.Version)
             {
@@ -162,7 +177,7 @@ namespace Illusion.Rendering.PathTracing
 
             for (int i = 0; i < _renderers.Count; i++)
             {
-                if (_renderers[i])
+                if (_renderers[i] && accelerationStructure != null)
                     accelerationStructure.UpdateInstanceID(_renderers[i], (uint)i);
             }
         }

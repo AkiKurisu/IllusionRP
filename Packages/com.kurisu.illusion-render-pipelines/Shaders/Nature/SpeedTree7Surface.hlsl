@@ -3,7 +3,7 @@
 
 half4 SampleSpeedTree7AlbedoAlpha(float2 uv)
 {
-    half4 diffuse = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_MainTex, sampler_MainTex));
+    half4 diffuse = half4(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv));
     diffuse.a *= _Color.a;
 
     #ifdef SPEEDTREE_ALPHATEST
@@ -36,9 +36,9 @@ void InitializeSpeedTree7Surface(half3 uvHueVariation, half3 detail, half4 verte
     #endif
 
     #ifdef EFFECT_BUMP
-        half3 normalTs = SampleNormal(uv, TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap));
+        half3 normalTs = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uv), half(1.0));
         #ifdef GEOM_TYPE_BRANCH_DETAIL
-            half3 detailNormal = SampleNormal(detail.xy, TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap));
+            half3 detailNormal = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, detail.xy), half(1.0));
             normalTs = lerp(normalTs, detailNormal, detail.z < 2.0f ? saturate(detail.z) : detailColor.a);
         #endif
     #else

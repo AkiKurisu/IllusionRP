@@ -9,6 +9,20 @@ namespace Illusion.Rendering
 {
     public static class IllusionRenderingUtils
     {
+        // Unity refuses DestroyImmediate on a Mesh inside OnValidate and render callbacks, so the editor defers it.
+        internal static void DestroyMesh(Mesh mesh)
+        {
+            if (!mesh) return;
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+            {
+                UnityEditor.EditorApplication.delayCall += () => { if (mesh) UnityEngine.Object.DestroyImmediate(mesh); };
+                return;
+            }
+#endif
+            UnityEngine.Object.Destroy(mesh);
+        }
+
         private static Mesh _triangleMesh;
 
         private static Mesh TriangleMesh
@@ -194,6 +208,8 @@ namespace Illusion.Rendering
             return new Vector4(mousePixelCoord.x, mousePixelCoord.y, RTHandles.rtHandleProperties.rtHandleScale.x * mousePixelCoord.x / width, RTHandles.rtHandleProperties.rtHandleScale.y * mousePixelCoord.y / height);
         }
         
+#if !UNITY_6000_4_OR_NEWER
+        // RenderingUtils.GetCameraTargetIdentifier went away with the non render graph path in URP 17.4.
         public static void FinalBlit(CommandBuffer cmd, ref RenderingData renderingData, RTHandle source)
         {
             var cameraTarget = RenderingUtils.GetCameraTargetIdentifier(ref renderingData);
@@ -211,6 +227,7 @@ namespace Illusion.Rendering
             CoreUtils.SetRenderTarget(cmd, cameraTargetHandle);
             Blitter.BlitTexture(cmd, source, scaleBias, 0.0f, false);
         }
+#endif
         
         public static bool GetPrecomputedRadianceTransferFeatureEnabled()
         {

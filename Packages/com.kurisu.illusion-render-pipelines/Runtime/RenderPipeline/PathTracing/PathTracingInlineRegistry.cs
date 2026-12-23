@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Illusion.Rendering
 {
     public sealed class PathTracingInlineRegistry : ScriptableObject
     {
-        internal const string ResourceName = "PathTracingInlineRegistry";
-
         public enum TextureDefault : byte
         {
             White,
@@ -71,6 +70,11 @@ namespace Illusion.Rendering
         public PathTracing.PathTracingInlineProgram TemporalResampling;
         public PathTracing.PathTracingInlineProgram SpatialResampling;
         public PathTracing.PathTracingInlineProgram FinalShading;
+        // Vulkan only: the opacity micromap bake, which reads coverage textures through the plugin's resource table.
+        public PathTracing.PathTracingInlineProgram OpacityMicromapBake;
+        // Vulkan only: the PRT bake's rays. D3D12 bakes with PRTBakeTrace.raytrace.
+        public PathTracing.PathTracingInlineProgram PRTBakeCapture;
+        public PathTracing.PathTracingInlineProgram PRTBakePlacement;
 
         public string Hash;
         [HideInInspector] public string ModulesHash;
@@ -99,6 +103,16 @@ namespace Illusion.Rendering
                 enabled.Sort(StringComparer.Ordinal);
             }
             return _lookup.TryGetValue((shaderId, string.Join(" ", enabled)), out int index) ? index : NoEvaluator;
+        }
+
+        // True when the shader's source has a PathTracing pass. Unity leaves ray tracing passes out of the Shader on devices
+        // without ray tracing shaders (Vulkan), so Material.FindPass can't tell there.
+        public bool HasPass(Shader shader)
+        {
+            if (!shader)
+                return false;
+            EnsureLookup();
+            return _passKeywords.ContainsKey(shader.GetEntityId());
         }
 
         private void EnsureLookup()
@@ -131,7 +145,7 @@ namespace Illusion.Rendering
             get
             {
                 if (!s_Instance)
-                    s_Instance = Resources.Load<PathTracingInlineRegistry>(ResourceName);
+                    s_Instance = Resources.Load<PathTracingInlineRegistry>(PathTracingBackend.CurrentBackend.ResourceName);
                 return s_Instance;
             }
         }

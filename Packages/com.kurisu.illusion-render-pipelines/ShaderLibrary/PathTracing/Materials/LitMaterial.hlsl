@@ -61,7 +61,7 @@ struct AOVData
 #include "PathTracingMaterial.hlsl"
 #define WorldRayDirection() (-g_HDRPViewDirection)
 #define LIT_USE_GGX_ENERGY_COMPENSATION
-#define _SURFACE_TYPE_TRANSPARENT
+#define _SURFACE_TYPE_TRANSPARENT 1
 #define HAS_REFRACTION 1
 // Standard Lit surfaces carry no subsurface data, so they never scatter below the surface.
 #if defined(ILLUSION_HDRP_ENABLE_SSS) && !defined(PT_STANDARD_LIT)

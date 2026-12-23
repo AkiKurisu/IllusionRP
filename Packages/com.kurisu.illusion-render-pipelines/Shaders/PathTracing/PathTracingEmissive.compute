@@ -10,7 +10,7 @@
 
 // @IllusionRP: Unity mesh buffers for RTXPT BakeEmissiveTriangles.
 #pragma use_dxc
-#pragma only_renderers d3d11
+#pragma only_renderers d3d11 vulkan
 #pragma kernel BakeTriangleLights
 
 #define TARGET_D3D12

@@ -19,6 +19,19 @@ namespace Illusion.Rendering.Editor
 
         internal const string TableInclude = "#include \"" + Library + "PathTracing/Inline/PathTracingInlineTable.hlsl\"\n";
 
+        // Callables have no hit intrinsics: the inline macros read the hit state the raygen passes in.
+        private const string LoadCallState = "g_PathTracingInline = call.state;\n" +
+            "uint first = _PathTracingInlineInstanceGeometries[call.state.instanceID];\n" +
+            "g_PathTracingInlineGeometry = _PathTracingInlineGeometries[first + call.state.geometryIndex];\n" +
+            "g_PathTracingInlineMaterialBase = g_PathTracingInlineGeometry.materialData;\n";
+
+        // DXC numbers SPIR-V bindings by register, so t0, u0 and s0 would collide. The plugin rebinds everything by name.
+        private static readonly string[] SpirvArguments =
+        {
+            "-spirv", "-fspv-target-env=vulkan1.2", "-fvk-use-dx-layout", "-fspv-use-unknown-image-format", "-fspv-max-id", "67108863",
+            "-fvk-t-shift", "1000", "0", "-fvk-s-shift", "2000", "0", "-fvk-u-shift", "3000", "0"
+        };
+
         private sealed class Job
         {
             public string Name, Source, Key, Path, Closest;
@@ -29,10 +42,12 @@ namespace Illusion.Rendering.Editor
             public List<string> Arguments;
         }
 
+        // With vulkan, modules are SPIR-V for the Vulkan plugin's ray tracing pipeline: materials and coverage are callable shaders
+        // (no SER in DXC's SPIR-V output), the raygen keeps the ray query traversal, and the DXIL build only supplies reflection.
         public static void Write(PathTracingInlineRegistry registry, string shared, (string Body, string AnyHitBody, string Namespace)[] materials,
-            Func<string, string, string> preprocess, DxcCompiler compiler, List<string> arguments, string rulesVersion)
+            Func<string, string, string> preprocess, DxcCompiler compiler, List<string> arguments, string rulesVersion, bool vulkan = false)
         {
-            string toolchain = DxcCompiler.ToolchainVersion;
+            string toolchain = DxcCompiler.ToolchainVersion + (vulkan ? "-vulkan-callables-1" : "");
             string sources = string.Concat(new[] { Library, Shaders }
                 .SelectMany(root => Directory.EnumerateFiles(FileUtil.GetPhysicalPath(root), "*.*", SearchOption.AllDirectories))
                 .Where(p => p.EndsWith(".hlsl", StringComparison.Ordinal) || p.EndsWith(".hlsli", StringComparison.Ordinal) || p.EndsWith(".h", StringComparison.Ordinal))
@@ -40,6 +55,7 @@ namespace Illusion.Rendering.Editor
             string key = Hash128.Compute(Version + rulesVersion + toolchain + string.Join(" ", arguments) + shared +
                 string.Concat(materials.Select(m => m.Body + m.AnyHitBody)) + sources + File.ReadAllText(PathTracingInlineGenerator.AnyHitEvaluatorsPath)).ToString();
             var shading = new[] { registry.Performance, registry.Quality, registry.CacheUpdate, registry.Reference, registry.Build, registry.Fill };
+            if (vulkan) shading = shading.Concat(new[] { registry.PRTBakeCapture, registry.PRTBakePlacement }).ToArray();
             var visibility = new[] { registry.TemporalResampling, registry.SpatialResampling, registry.FinalShading };
             if (registry.ModulesHash == key && shading.Concat(visibility).All(p => p?.Compute && p.RayGenSer && p.Coverage) &&
                 shading.All(p => p.Materials.Length == materials.Length && p.Materials.All(m => m.Code)) && visibility.All(p => p.Materials.Length == 0))
@@ -59,6 +75,14 @@ namespace Illusion.Rendering.Editor
                     string body = m.Body.Replace(m.Namespace, "PathTracingMaterial");
                     string id = Hash128.Compute(body).ToString();
                     string closest = "PTMaterial_" + id;
+                    if (vulkan)
+                    {
+                        var callable = Prepare("Material_" + id + (native16 ? "_16" : ""), prelude + body + TableInclude +
+                            $"[shader(\"callable\")] void {closest}(inout PathTracingInlineCall call) {{\n" + LoadCallState +
+                            "PathTracingMaterial::PathTracingInlineClosestHit(call.payload, call.attributes); }\n", native16);
+                        callable.Closest = closest;
+                        return callable;
+                    }
                     string source = prelude + body + TableInclude +
                         "#undef InstanceID\n#undef InstanceIndex\n#undef PrimitiveIndex\n#undef GeometryIndex\n" +
                         "#undef ObjectToWorld3x4\n#undef WorldToObject3x4\n#undef WorldRayOrigin\n#undef WorldRayDirection\n#undef RayTCurrent\n" +
@@ -76,6 +100,15 @@ namespace Illusion.Rendering.Editor
                     job.Arguments.AddRange(new[] { "-exports", closest });
                     return job;
                 }).ToArray();
+                if (vulkan)
+                {
+                    coverage[native16] = Prepare("Coverage" + (native16 ? "_16" : ""), prelude +
+                        "#include \"" + PathTracingInlineGenerator.AnyHitEvaluatorsPath + "\"\n" + TableInclude +
+                        "[shader(\"callable\")] void PTCoverage(inout PathTracingInlineCall call) {\n" + LoadCallState +
+                        "call.accepted = PathTracingInlineEvaluateAnyHit(call.evaluator, call.payload, call.attributes) ? 1u : 0u; }\n", native16);
+                    coverage[native16].Closest = "PTCoverage";
+                    continue;
+                }
                 coverage[native16] = Prepare("Coverage" + (native16 ? "_16" : ""), prelude +
                     "#include \"" + PathTracingInlineGenerator.AnyHitEvaluatorsPath + "\"\n" + TableInclude +
                     "export bool PathTracingInlineCoverage(uint evaluator, PathTracingInlineHitState state, inout IllusionPathPayload payload, AttributeData attributes) {\n" +
@@ -95,6 +128,12 @@ namespace Illusion.Rendering.Editor
             registry.TemporalResampling = Program("InlineTemporalResampling", resampling, "RayTracedGITemporalResamplingPixel", materialModules: false);
             registry.SpatialResampling = Program("InlineSpatialResampling", resampling, "RayTracedGISpatialResamplingPixel", materialModules: false);
             registry.FinalShading = Program("InlineFinalShading", resampling, "RayTracedGIFinalShadingPixel", materialModules: false);
+            if (vulkan)
+            {
+                const string bake = Shaders + "PrecomputeRadianceTransfer/PRTBakeTraceInline.hlsl";
+                registry.PRTBakeCapture = Program("InlinePRTBakeCapture", bake, "PRTBakeCapture");
+                registry.PRTBakePlacement = Program("InlinePRTBakePlacement", bake, "PRTBakePlacement");
+            }
 
             var abi = new Bindings(jobs.Select(j => j.Document));
             foreach (var job in jobs)
@@ -107,7 +146,42 @@ namespace Illusion.Rendering.Editor
             int compiled = 0;
             const string bytecodeCache = "Library/IllusionRP/NativeModules";
             Directory.CreateDirectory(bytecodeCache);
-            Parallel.ForEach(unique, new ParallelOptions { MaxDegreeOfParallelism = 2 }, job =>
+            DxcCompiler.Warmup();
+            if (vulkan)
+            {
+                // External dxc processes: the modules are small now, so they can run side by side.
+                var reflector = DxcCompiler.Create();
+                int done = 0;
+                var compile = Task.Run(() => Parallel.ForEach(unique, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2) }, job =>
+                {
+                    string dxilPath = bytecodeCache + "/" + job.Key + ".dxil", spirvPath = bytecodeCache + "/" + job.Key + ".spv";
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    if (!File.Exists(dxilPath))
+                    {
+                        var dxil = DxcCompiler.CompileExternal(job.Source, "", "lib_6_6", job.Arguments);
+                        if (!dxil.Succeeded) throw new InvalidOperationException($"{job.Name} (DXIL)\n{dxil.Errors}");
+                        File.WriteAllBytes(dxilPath, dxil.Bytecode);
+                    }
+                    if (!File.Exists(spirvPath))
+                    {
+                        var spirvArguments = job.Arguments.Where((a, i) => a != "-exports" && (i == 0 || job.Arguments[i - 1] != "-exports")).Concat(SpirvArguments);
+                        var spirv = DxcCompiler.CompileExternal(job.Source, "", "lib_6_6", spirvArguments);
+                        if (!spirv.Succeeded) throw new InvalidOperationException($"{job.Name} (SPIR-V)\n{spirv.Errors}");
+                        File.WriteAllBytes(spirvPath, spirv.Bytecode);
+                        System.Threading.Interlocked.Increment(ref compiled);
+                        IllusionLog.Verbose($"Inline Ray Tracing: Compiled {job.Name} in {watch.ElapsedMilliseconds} ms.");
+                    }
+                    job.Code = File.ReadAllBytes(spirvPath);
+                    job.Changed = !File.Exists(job.Path) || !File.ReadAllBytes(job.Path).SequenceEqual(job.Code);
+                    System.Threading.Interlocked.Increment(ref done);
+                }));
+                while (!compile.Wait(250))
+                    EditorUtility.DisplayProgressBar("Path Tracing Inline Evaluators", $"Compiling Vulkan modules ({done}/{unique.Length}, {timer.Elapsed:mm\\:ss})", done / (float)unique.Length);
+                foreach (var job in unique)
+                    job.Reflection = reflector.Reflect(File.ReadAllBytes(bytecodeCache + "/" + job.Key + ".dxil"), true);
+                reflector.Dispose();
+            }
+            else Parallel.ForEach(unique, new ParallelOptions { MaxDegreeOfParallelism = 2 }, job =>
             {
                 using var dxc = DxcCompiler.Create();
                 string cachePath = bytecodeCache + "/" + job.Key + ".dxil";
@@ -150,13 +224,15 @@ namespace Illusion.Rendering.Editor
                 else
                     reflection.Resources.Add(new DxcCompiler.Resource { Name = "_PathTracingInlineExtension", Type = 6, BindPoint = 7, BindCount = 1, ReturnType = 6, Dimension = 1 });
                 string carrierSource = entry.RayGen.Source + "\nRWStructuredBuffer<uint4> _PathTracingInlineExtension : register(u7);\n";
-                string carrier = PathTracingInlineBindingCarrier.Generate(carrierSource, reflection);
+                string carrier = vulkan
+                    ? PathTracingInlineBindingCarrier.Generate(carrierSource, reflection, true, PathTracingInlineVulkan.PluginBindings)
+                    : PathTracingInlineBindingCarrier.Generate(carrierSource, reflection);
                 var args = new List<string> { "-Zpr", "-HV", "2018" };
                 if (entry.RayGen.Native16) { args.Add("-enable-16bit-types"); carrier = "#pragma require Native16Bit\n" + carrier; }
                 var check = compiler.Compile(carrier, "InlineMain", "cs_6_6", args);
                 if (!check.Succeeded) throw new InvalidOperationException(check.Errors);
                 var actual = compiler.Reflect(check.Bytecode, false);
-                foreach (var job in all) PathTracingInlineBindingCarrier.Validate(job.Reflection, actual);
+                foreach (var job in all) PathTracingInlineBindingCarrier.Validate(vulkan ? WithoutPluginBindings(job.Reflection) : job.Reflection, actual);
                 carriers.Add(entry.Path, carrier);
             }
             foreach (var job in jobs)
@@ -194,12 +270,13 @@ namespace Illusion.Rendering.Editor
             {
                 var args = new List<string>(arguments) { "-O3", "-Zpr", "-auto-binding-space", "0", "-D", "ILLUSION_INLINE_RAYGEN=1", "-D", "ILLUSION_INLINE_MODULES=1" };
                 if (native16) args.Add("-enable-16bit-types");
+                if (vulkan) args.AddRange(new[] { "-D", "ILLUSION_INLINE_CALLABLES=1" });
                 var expanded = compiler.Preprocess(source, name, new List<string>(args) { "-T", "lib_6_6" });
                 if (!expanded.Succeeded) throw new InvalidOperationException($"{name}\n{expanded.Errors}");
                 var job = new Job
                 {
                     Name = name, Source = expanded.Output, Document = ShaderSource.ParseHlsl(expanded.Output), Native16 = native16,
-                    Arguments = args, Path = PathTracingInlineGenerator.OutputFolder + "/" + name + ".bytes"
+                    Arguments = args, Path = PathTracingInlineGenerator.OutputFolder + "/" + name + (vulkan ? ".spv.bytes" : ".bytes")
                 };
                 jobs.Add(job);
                 return job;
@@ -214,12 +291,26 @@ namespace Illusion.Rendering.Editor
                     "#include \"Packages/com.kurisu.unityrhi/ShaderLibrary/NVAPI/nvHLSLExtns.h\"\n" + prelude +
                     "#include \"" + Library + "PathTracing/Inline/PathTracingInlineTraversal.hlsl\"\n" + body + TableInclude +
                     "[shader(\"raygeneration\")] void InlineMain() { if (_ScreenParams.x < 0) return; uint2 pixel = DispatchRaysIndex().xy; " + entry + "(pixel); }\n";
-                var raygen = Prepare(name + ".ser", source, native16);
+                if (vulkan)
+                    source = prelude + "#include \"" + Library + "PathTracing/Inline/PathTracingInlineTraversal.hlsl\"\n" + body + TableInclude +
+                        "cbuffer PathTracingInlineDispatch { uint4 _PathTracingInlineDispatchSize; };\n" +
+                        "[shader(\"raygeneration\")] void InlineMain() { uint2 pixel = DispatchRaysIndex().xy; " +
+                        "if (_ScreenParams.x < 0 || any(pixel >= _PathTracingInlineDispatchSize.xy)) return; " + entry + "(pixel); }\n";
+                var raygen = Prepare(name + (vulkan ? ".rgen" : ".ser"), source, native16);
                 raygen.Arguments.AddRange(new[] { "-exports", "InlineMain" });
                 var program = new PathTracingInlineProgram();
-                programs.Add((program, raygen, PathTracingInlineGenerator.OutputFolder + "/" + name + ".compute", materialModules));
+                programs.Add((program, raygen, PathTracingInlineGenerator.OutputFolder + "/" + name + (vulkan ? ".vk.compute" : ".compute"), materialModules));
                 return program;
             }
+        }
+
+        // The Vulkan plugin binds the acceleration structure, the resource table and the dispatch size itself.
+        private static DxcCompiler.Reflection WithoutPluginBindings(DxcCompiler.Reflection reflection)
+        {
+            var result = new DxcCompiler.Reflection();
+            result.Resources.AddRange(reflection.Resources.Where(r => r.Type != 12 && !PathTracingInlineVulkan.PluginBindings.Contains(r.Name)));
+            result.ConstantBuffers.AddRange(reflection.ConstantBuffers.Where(b => !PathTracingInlineVulkan.PluginBindings.Contains(b.Name)));
+            return result;
         }
 
         private static DxcCompiler.Reflection Merge(IEnumerable<DxcCompiler.Reflection> reflections)

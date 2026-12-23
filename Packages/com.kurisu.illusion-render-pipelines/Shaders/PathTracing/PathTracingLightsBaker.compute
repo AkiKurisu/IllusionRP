@@ -1,6 +1,8 @@
 #pragma use_dxc
-#pragma require WaveBasic WaveVote WaveBallot WaveMath WaveMultiPrefix
-#pragma only_renderers d3d11
+// Removed WaveMultiPrefix because Unity never reports it on Vulkan since it doesnt officially support it
+// every GPU that runs DXR has SM 6.5 anyways so nothing is actually lost 
+#pragma require WaveBasic WaveVote WaveBallot WaveMath
+#pragma only_renderers d3d11 vulkan
 
 #pragma kernel ResetPastToCurrentHistory
 #pragma kernel EnvLightsBackupPast
@@ -23,5 +25,9 @@
 #pragma kernel ClearFeedbackHistory
 
 #define TARGET_D3D12
+// RTXPT's fallback for WaveMatch/WaveMultiPrefixCountBits, which Unity does not offer on Vulkan.
+#if defined(SHADER_API_VULKAN)
+#define TARGET_VULKAN 1
+#endif
 
 #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/PathTracing/RTXPT/Lighting/LightsBaker.hlsl"

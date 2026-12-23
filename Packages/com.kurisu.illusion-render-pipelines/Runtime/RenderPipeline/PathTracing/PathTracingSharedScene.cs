@@ -57,7 +57,7 @@ namespace Illusion.Rendering.PathTracing
             _micromapShader = resources.pathTracingOpacityMicromapCS;
         }
 
-        public static bool IsSupported => SystemInfo.supportsRayTracing && SystemInfo.supportsInlineRayTracing;
+        public static bool IsSupported => (SystemInfo.supportsRayTracing && SystemInfo.supportsInlineRayTracing) || PathTracingScene.UsesVulkanPlugin;
 
         public static bool HasResources(IllusionRenderPipelineResources resources)
         {

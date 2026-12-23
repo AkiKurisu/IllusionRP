@@ -20,13 +20,14 @@ namespace Illusion.Rendering.PRTGI
             var camera = frameData.Get<UniversalCameraData>();
             var lightData = frameData.Get<UniversalLightData>();
             var resources = frameData.Get<UniversalResourceData>();
+            var shadowData = frameData.Get<UniversalShadowData>();
             int visibleIndex = -1;
             for (int i = 0; i < lightData.visibleLights.Length; i++)
                 if (lightData.visibleLights[i].light == light.Source) { visibleIndex = i; break; }
             if (visibleIndex < 0) return;
             if (visibleIndex == lightData.mainLightIndex && resources.mainShadowsTexture.IsValid())
             {
-                var pass = UniversalRenderingUtility.GetMainLightShadowCasterPass(camera.renderer);
+                var pass = UniversalRenderingUtility.GetMainLightShadowCasterPass(camera, shadowData);
                 if (pass == null || pass.IsEmptyShadowmap) return;
                 int count = pass.CascadeCount;
                 var slices = pass.CascadeSlices;
@@ -48,7 +49,7 @@ namespace Illusion.Rendering.PRTGI
             }
             else if (resources.additionalShadowsTexture.IsValid())
             {
-                var pass = UniversalRenderingUtility.GetAdditionalLightsShadowCasterPass(camera.renderer);
+                var pass = UniversalRenderingUtility.GetAdditionalLightsShadowCasterPass(camera, shadowData);
                 if (pass == null || pass.IsEmptyShadowmap) return;
                 var mapping = pass.VisibleLightIndexToAdditionalLightIndex;
                 var casting = pass.VisibleLightIndexToIsCastingShadows;

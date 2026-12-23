@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -25,9 +26,36 @@ namespace Illusion.Rendering.PathTracing
         public int SceneHash { get; private set; }
 
         public bool TransformsChanged { get; private set; }
+        private int _transformHash;
+
+        // Builds the TLAS where Unity has no ray tracing: Vulkan, through Illusion.RenderPipelines.PathTracing.Vulkan.
+        internal interface IExternalBuilder
+        {
+            bool IsAvailable { get; }
+            // inline: where the deformed vertices of skinned renderers are.
+            void Build(CommandBuffer cmd, PathTracingInstanceTable instances, int layerMask, LODParameters lod, PathTracingInlineScene inline);
+
+            // A scene of exactly these records, for bakes: instance i is records[i] at transforms[i] with every sub-mesh of its
+            // materials, visible to every ray mask.
+            void Build(CommandBuffer cmd, IReadOnlyList<PathTracingRendererRecord> records, IReadOnlyList<Matrix4x4> transforms);
+        }
+
+        internal static IExternalBuilder ExternalBuilder;
+
+        // The builder holds one scene: whoever built it last. Null after a bake's.
+        internal static object ExternalSceneOwner;
+
+        // The camera the scene was last updated for, for the external builder's LOD selection.
+        public LODParameters LodParameters { get; private set; }
+
+        internal static bool UsesVulkanPlugin => ExternalBuilder?.IsAvailable ?? false;
+
+        public int LayerMask { get; private set; }
 
         public PathTracingScene()
         {
+            if (UsesVulkanPlugin)
+                return;
             var settings = new RayTracingAccelerationStructure.Settings(
                 RayTracingAccelerationStructure.ManagementMode.Manual,
                 RayTracingAccelerationStructure.RayTracingModeMask.Everything, -1);
@@ -39,6 +67,30 @@ namespace Illusion.Rendering.PathTracing
             if (_updatedFrame == PathTracingFrame.Index)
                 return false;
             _updatedFrame = PathTracingFrame.Index;
+            LayerMask = layerMask;
+            if (_accelerationStructure == null)
+            {
+                LodParameters = new LODParameters
+                {
+                    cameraPosition = camera.transform.position,
+                    fieldOfView = camera.fieldOfView,
+                    isOrthographic = camera.orthographic,
+                    orthoSize = camera.orthographicSize,
+                    cameraPixelHeight = camera.pixelHeight
+                };
+                _instances.Update(null, layerMask);
+                if (_instances.Changed)
+                    _instances.Upload();
+                SceneHash = HashCode.Combine(_instances.Hash, _instances.Version);
+                // No RTAS to report moved instances, so compare the renderers' transforms ourselves.
+                var transforms = new HashCode();
+                foreach (var renderer in _instances.Renderers)
+                    if (renderer) transforms.Add(renderer.localToWorldMatrix);
+                int transformHash = transforms.ToHashCode();
+                TransformsChanged = transformHash != _transformHash;
+                _transformHash = transformHash;
+                return true;
+            }
 
             _accelerationStructure.ClearInstances();
 
@@ -112,7 +164,7 @@ namespace Illusion.Rendering.PathTracing
 
         public void Dispose()
         {
-            _accelerationStructure.Dispose();
+            _accelerationStructure?.Dispose();
             _instances.Dispose();
         }
     }

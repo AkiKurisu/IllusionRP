@@ -10,6 +10,9 @@ namespace UnityRhi.EditorTools
         [InitializeOnLoadMethod]
         private static void InitializeNativePlugin()
         {
+            // Nothing to load or to ask for outside Windows.
+            if (Application.platform != RuntimePlatform.WindowsEditor)
+                return;
             if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12)
             {
                 RhiLog.Warning("Direct3D12 is required, but the editor is running "

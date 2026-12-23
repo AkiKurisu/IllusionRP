@@ -122,6 +122,7 @@ namespace Illusion.Rendering.Editor
         public void OnPreprocessBuild(BuildReport report)
         {
             ShaderBuildPreprocessor.Gather(report.summary.platform);
+            PathTracingInlineGenerator.WarnIfRegistryMissing(report.summary.platform);
         }
     }
 
@@ -158,7 +159,11 @@ namespace Illusion.Rendering.Editor
 
         private static void GatherCore(BuildTarget target)
         {
+#if UNITY_6000_6_OR_NEWER
+            UrpBuildPreprocessor.GatherShaderFeatures();
+#else
             UrpBuildPreprocessor.GatherShaderFeatures(Debug.isDebugBuild);
+#endif
             var rendererFeatures = new List<ShaderFeatures>();
             var urpKeywordStates = new List<UrpKeywordState>();
             var featureAssets = new HashSet<IllusionRendererFeature>();

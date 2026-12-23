@@ -30,17 +30,23 @@ namespace Illusion.Rendering.PathTracing
             public int IndexSlot = -1;
             public int References;
             public bool Valid;
+            // What the slots were registered with, to notice a mesh rewritten from script.
+            public readonly IntPtr[] VertexBuffers = new IntPtr[4];
+            public IntPtr IndexBuffer;
+            public int Size;
+            public bool Readable;
         }
 
         private static IPathTracingInlineResourceTable s_Table;
         private static readonly Stack<int> s_Free = new();
         private static readonly List<int> s_Released = new();
-        private static readonly Queue<(int[] Slots, GraphicsFence Fence)> s_Pending = new();
+        private static readonly Queue<(int[] Slots, PathTracingGpuMark Mark)> s_Pending = new();
         private static int s_PendingSlots;
         private static readonly Dictionary<EntityId, TextureEntry> s_Textures = new();
         private static readonly Dictionary<int, EntityId> s_SlotTextures = new();
         private static readonly Dictionary<EntityId, MeshEntry> s_Meshes = new();
         private static readonly List<EntityId> s_Changed = new();
+        private static readonly List<MeshEntry> s_ChangedMeshes = new();
         private static int s_NextSlot;
         private static int s_Capacity;
         private static bool s_OverflowReported;
@@ -78,6 +84,7 @@ namespace Illusion.Rendering.PathTracing
             s_SlotTextures.Clear();
             s_Meshes.Clear();
             s_Changed.Clear();
+            s_ChangedMeshes.Clear();
             TableReleased?.Invoke();
         }
 
@@ -167,6 +174,7 @@ namespace Illusion.Rendering.PathTracing
                 SetTexture(slot, entry.Texture);
                 Generation++;
             }
+            RefreshMeshes(frame);
         }
 
         public static int AcquireTexture(Texture texture, int frame)
@@ -252,11 +260,53 @@ namespace Illusion.Rendering.PathTracing
 
         public static void ReleaseBuffer(int slot, int frame) => Release(slot, frame);
 
+        // Only a readable mesh can be rewritten from script. Unity replaces its buffers when it is next uploaded, so it is uploaded
+        // here and registered again when the buffers or their size changed; the table would otherwise point at freed buffers.
+        private static void RefreshMeshes(int frame)
+        {
+            s_ChangedMeshes.Clear();
+            foreach (MeshEntry entry in s_Meshes.Values)
+            {
+                Mesh mesh = entry.Mesh;
+                if (!mesh)
+                    continue;
+                // A mesh uploaded with markNoLongerReadable is compared once more: that upload may have replaced its buffers.
+                bool readable = mesh.isReadable;
+                if (!readable && !entry.Readable)
+                    continue;
+                entry.Readable = readable;
+                if (readable)
+                    mesh.UploadMeshData(false);
+                bool changed = Size(mesh) != entry.Size || mesh.GetNativeIndexBufferPtr() != entry.IndexBuffer;
+                for (int stream = 0; !changed && stream < mesh.vertexBufferCount && stream < entry.VertexBuffers.Length; stream++)
+                    changed = mesh.GetNativeVertexBufferPtr(stream) != entry.VertexBuffers[stream];
+                if (changed)
+                    s_ChangedMeshes.Add(entry);
+            }
+            foreach (MeshEntry entry in s_ChangedMeshes)
+            {
+                ReleaseEntries(entry, frame);
+                entry.Valid = Register(entry, frame);
+            }
+            // The scene's geometry records hold the slots.
+            if (s_ChangedMeshes.Count > 0)
+                Generation++;
+        }
+
+        private static int Size(Mesh mesh) => HashCode.Combine(mesh.vertexCount, mesh.vertexBufferCount, mesh.subMeshCount,
+            mesh.indexFormat, mesh.vertexBufferCount > 0 ? mesh.GetVertexBufferStride(0) : 0);
+
         private static bool Register(MeshEntry entry, int frame)
         {
             Mesh mesh = entry.Mesh;
+            if (mesh.isReadable)
+                mesh.UploadMeshData(false);
+            entry.Size = Size(mesh);
+            entry.Readable = mesh.isReadable;
+            entry.IndexBuffer = IntPtr.Zero;
+            Array.Clear(entry.VertexBuffers, 0, entry.VertexBuffers.Length);
             int streams = mesh.vertexBufferCount;
-            if (streams > entry.VertexSlots.Length)
+            if (streams > entry.VertexSlots.Length || mesh.vertexCount == 0)
                 return false;
             for (int stream = 0; stream < streams; stream++)
             {
@@ -267,6 +317,7 @@ namespace Illusion.Rendering.PathTracing
                 if (slot < 0)
                     return false;
                 entry.VertexSlots[stream] = slot;
+                entry.VertexBuffers[stream] = buffer;
                 s_Table.SetBuffer(slot, buffer, (uint)(mesh.vertexCount * mesh.GetVertexBufferStride(stream)));
             }
             IntPtr indices = mesh.GetNativeIndexBufferPtr();
@@ -276,6 +327,7 @@ namespace Illusion.Rendering.PathTracing
             if (indexSlot < 0)
                 return false;
             entry.IndexSlot = indexSlot;
+            entry.IndexBuffer = indices;
             s_Table.SetBuffer(indexSlot, indices, 0u);
             return true;
         }
@@ -315,6 +367,7 @@ namespace Illusion.Rendering.PathTracing
 #endif
             if (s_Table == null || slot < DefaultTextureCount)
                 return;
+            s_Table.Retire(slot);
             if (s_PendingSlots++ == 0)
                 RenderPipelineManager.endContextRendering += Reclaim;
             s_Released.Add(slot);
@@ -322,7 +375,7 @@ namespace Illusion.Rendering.PathTracing
 
         private static void Reclaim(ScriptableRenderContext context, List<Camera> cameras)
         {
-            while (s_Pending.Count > 0 && s_Pending.Peek().Fence.passed)
+            while (s_Pending.Count > 0 && s_Pending.Peek().Mark.Passed)
             {
                 foreach (int slot in s_Pending.Dequeue().Slots)
                 {
@@ -333,8 +386,7 @@ namespace Illusion.Rendering.PathTracing
             }
             if (s_Released.Count > 0)
             {
-                var fence = Graphics.CreateGraphicsFence(GraphicsFenceType.AsyncQueueSynchronisation, SynchronisationStageFlags.AllGPUOperations);
-                s_Pending.Enqueue((s_Released.ToArray(), fence));
+                s_Pending.Enqueue((s_Released.ToArray(), PathTracingGpuSync.Mark()));
                 s_Released.Clear();
             }
             if (s_PendingSlots == 0)

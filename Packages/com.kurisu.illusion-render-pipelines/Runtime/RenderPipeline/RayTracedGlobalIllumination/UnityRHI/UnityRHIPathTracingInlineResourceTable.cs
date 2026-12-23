@@ -64,6 +64,9 @@ namespace Illusion.Rendering.RayTracedGlobalIllumination.UnityRHI
             Set(slot);
         }
 
+        // Only the Vulkan plugin tracks what table slots keep in use.
+        public void Retire(int slot) { }
+
         public void Clear(int slot)
         {
             _entry[0] = default;

@@ -83,21 +83,23 @@ namespace UnityEngine.Rendering.Universal
         /// <summary>
         /// Get UniversalRenderer main light shadow caster pass.
         /// </summary>
-        /// <param name="sr"></param>
+        /// <param name="camera"></param>
+        /// <param name="shadows"></param>
         /// <returns></returns>
-        internal static MainLightShadowCasterPass GetMainLightShadowCasterPass(ScriptableRenderer sr)
+        internal static MainLightShadowCasterPass GetMainLightShadowCasterPass(UniversalCameraData camera, UniversalShadowData shadows)
         {
-            return sr is UniversalRenderer renderer ? renderer.MainLightShadowPass : null;
+            return camera.renderer is UniversalRenderer renderer ? renderer.GetMainLightShadowPass(camera, shadows) : null;
         }
         
         /// <summary>
         /// Get UniversalRenderer additional lights shadow caster pass.
         /// </summary>
-        /// <param name="sr"></param>
+        /// <param name="camera"></param>
+        /// <param name="shadows"></param>
         /// <returns></returns>
-        internal static AdditionalLightsShadowCasterPass GetAdditionalLightsShadowCasterPass(ScriptableRenderer sr)
+        internal static AdditionalLightsShadowCasterPass GetAdditionalLightsShadowCasterPass(UniversalCameraData camera, UniversalShadowData shadows)
         {
-            return sr is UniversalRenderer renderer ? renderer.AdditionalLightsShadowPass : null;
+            return camera.renderer is UniversalRenderer renderer ? renderer.GetAdditionalLightsShadowPass(camera, shadows) : null;
         }
 
         /// <summary>
@@ -198,6 +200,17 @@ namespace UnityEngine.Rendering.Universal
         public static Shader GetUberPostShader(ScriptableRenderer sr)
         {
             if (sr is not UniversalRenderer universalRenderer) return null;
+#if UNITY_6000_4_OR_NEWER
+            // URP 17.4 split post-processing into one pass per effect; PostProcess keeps the data they were built from.
+            _postProcessPassFieldInfo ??= typeof(UniversalRenderer).GetField("m_PostProcess",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            _postProcessMaterialsFieldInfo ??= typeof(PostProcess).GetField("m_Resources",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            var postProcess = _postProcessPassFieldInfo?.GetValue(universalRenderer);
+            if (postProcess == null) return null;
+            var resources = _postProcessMaterialsFieldInfo?.GetValue(postProcess) as PostProcessData;
+            return resources ? resources.shaders.uberPostPS : null;
+#else
             _postProcessPassFieldInfo ??= typeof(UniversalRenderer).GetField("m_PostProcessPassRenderGraph",
                 BindingFlags.Instance | BindingFlags.NonPublic);
             _postProcessMaterialsFieldInfo ??= typeof(PostProcessPassRenderGraph).GetField("m_Materials",
@@ -206,6 +219,7 @@ namespace UnityEngine.Rendering.Universal
             if (postProcessPass == null) return null;
             var materials = _postProcessMaterialsFieldInfo?.GetValue(postProcessPass) as PostProcessMaterialLibrary;
             return materials?.uber ? materials.uber.shader : null;
+#endif
         }
 
         /// <summary>

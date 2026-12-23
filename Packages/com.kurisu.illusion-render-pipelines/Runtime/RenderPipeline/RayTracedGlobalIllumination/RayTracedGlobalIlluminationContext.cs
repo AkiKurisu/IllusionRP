@@ -59,7 +59,7 @@ namespace Illusion.Rendering
 
         public int LastUsedFrame { get; set; }
 
-        internal GraphicsFence? RetirementFence { get; set; }
+        internal PathTracingGpuMark? Retirement { get; set; }
 
         public RtxdiReservoirBufferParameters ReservoirParameters { get; private set; }
 

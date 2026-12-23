@@ -7,10 +7,26 @@ using UnityEngine.Rendering;
 
 namespace Illusion.Rendering.Editor
 {
+    internal interface IPRTBakeTracer : IDisposable
+    {
+        /// <summary>
+        /// Records one ray per probe and direction into <paramref name="samples"/>, probe-major.
+        /// </summary>
+        void Capture(CommandBuffer cmd, GraphicsBuffer probes, int probeCount, GraphicsBuffer directions, int sampleCount, GraphicsBuffer samples);
+
+        /// <summary>
+        /// Writes each probe's placement offset (xyz) and whether it ends outside solid geometry (w).
+        /// </summary>
+        void Place(CommandBuffer cmd, GraphicsBuffer probes, GraphicsBuffer biases, int probeCount, float searchDistance, GraphicsBuffer placements);
+
+        // False when the last recorded dispatch was skipped and has to be recorded again.
+        bool LastDispatchRan { get; }
+    }
+
     /// <summary>
     /// Traces bake rays against a snapshot of the scene, shading hits with the materials' path tracing passes.
     /// </summary>
-    internal sealed class PRTBakeTracer : IDisposable
+    internal sealed class PRTBakeTracer : IPRTBakeTracer
     {
         private const uint SceneMask = 1, SolidMask = 2;
         private const string CaptureRayGen = "CaptureRayGen", PlacementRayGen = "PlacementRayGen";
@@ -75,10 +91,9 @@ namespace Illusion.Rendering.Editor
             return buffer;
         }
 
-        /// <summary>
-        /// Records one ray per probe and direction into <paramref name="samples"/>, probe-major.
-        /// </summary>
-        internal void Capture(CommandBuffer cmd, GraphicsBuffer probes, int probeCount, GraphicsBuffer directions, int sampleCount,
+        public bool LastDispatchRan => true;
+
+        public void Capture(CommandBuffer cmd, GraphicsBuffer probes, int probeCount, GraphicsBuffer directions, int sampleCount,
             GraphicsBuffer samples)
         {
             Bind(cmd, probes, directions, _empty2, samples, _empty4);
@@ -87,10 +102,7 @@ namespace Illusion.Rendering.Editor
             Dispatch(cmd, CaptureRayGen, (uint)sampleCount, (uint)probeCount);
         }
 
-        /// <summary>
-        /// Writes each probe's placement offset (xyz) and whether it ends outside solid geometry (w).
-        /// </summary>
-        internal void Place(CommandBuffer cmd, GraphicsBuffer probes, GraphicsBuffer biases, int probeCount, float searchDistance,
+        public void Place(CommandBuffer cmd, GraphicsBuffer probes, GraphicsBuffer biases, int probeCount, float searchDistance,
             GraphicsBuffer placements)
         {
             Bind(cmd, probes, _empty4, biases, _emptySamples, placements);
@@ -123,19 +135,29 @@ namespace Illusion.Rendering.Editor
             cmd.SetRayTracingBufferParam(_shader, ShaderIDs.Placements, placements);
         }
 
-        // Material passes see the scene time the bake signs.
         private void Dispatch(CommandBuffer cmd, string rayGen, uint width, uint height)
+        {
+            Vector4[] original = SetSceneTime(cmd, _sceneTime);
+            cmd.DispatchRays(_shader, rayGen, width, height, 1);
+            RestoreTime(cmd, original);
+        }
+
+        // Material passes see the scene time the bake signs. Returns the time globals to restore.
+        internal static Vector4[] SetSceneTime(CommandBuffer cmd, float t)
         {
             var original = new Vector4[ShaderIDs.Time.Length];
             for (int i = 0; i < original.Length; i++) original[i] = Shader.GetGlobalVector(ShaderIDs.Time[i]);
-            float t = _sceneTime;
             var parameters = new Vector4(t, Mathf.Sin(t), Mathf.Cos(t), 0);
             cmd.SetGlobalVector(ShaderIDs.Time[0], new Vector4(t / 20f, t, t * 2f, t * 3f));
             cmd.SetGlobalVector(ShaderIDs.Time[1], new Vector4(Mathf.Sin(t / 8f), Mathf.Sin(t / 4f), Mathf.Sin(t / 2f), Mathf.Sin(t)));
             cmd.SetGlobalVector(ShaderIDs.Time[2], new Vector4(Mathf.Cos(t / 8f), Mathf.Cos(t / 4f), Mathf.Cos(t / 2f), Mathf.Cos(t)));
             cmd.SetGlobalVector(ShaderIDs.Time[3], parameters);
             cmd.SetGlobalVector(ShaderIDs.Time[4], parameters);
-            cmd.DispatchRays(_shader, rayGen, width, height, 1);
+            return original;
+        }
+
+        internal static void RestoreTime(CommandBuffer cmd, Vector4[] original)
+        {
             for (int i = 0; i < original.Length; i++) cmd.SetGlobalVector(ShaderIDs.Time[i], original[i]);
         }
 

@@ -298,7 +298,7 @@ namespace Illusion.Rendering
             if (!_reportedDenoiser)
             {
                 _reportedDenoiser = true;
-                IllusionLog.Warning("Ray Traced GI: The NRD denoiser needs the UnityRHI package and Direct3D 12; ray traced global illumination is off.");
+                IllusionLog.Warning("Ray Traced GI: The NRD denoiser needs the UnityRHI package on Direct3D 12 or the io.davud.vulkan-rt package on Vulkan; ray traced global illumination is off.");
             }
             return false;
         }
@@ -328,7 +328,7 @@ namespace Illusion.Rendering
         {
             string reason = null;
             var registry = PathTracingInlineRegistry.Instance;
-            if (!SystemInfo.supportsInlineRayTracing)
+            if (!SystemInfo.supportsInlineRayTracing && !PathTracing.PathTracingScene.UsesVulkanPlugin)
                 reason = "the device does not support ray queries";
             else if (!PathTracingInlineResources.IsAvailable)
                 reason = "the UnityRHI scene resource table is unavailable";
@@ -1216,9 +1216,9 @@ namespace Illusion.Rendering
 
         internal void RetireOffscreenContext(EntityId cameraId)
         {
-            if (_contexts.TryGetValue(cameraId, out var context) && !context.RetirementFence.HasValue)
-                context.RetirementFence = Graphics.CreateGraphicsFence(GraphicsFenceType.AsyncQueueSynchronisation,
-                    SynchronisationStageFlags.AllGPUOperations);
+            // Without a fence or a backend signal the context expires after ContextReleaseFrames instead.
+            if (PathTracingGpuSync.IsExact && _contexts.TryGetValue(cameraId, out var context) && !context.Retirement.HasValue)
+                context.Retirement = PathTracingGpuSync.Mark();
         }
 
         // Without this frame's GI, lighting falls back to probes and a capture cannot complete.
@@ -1233,14 +1233,14 @@ namespace Illusion.Rendering
             _expired.Clear();
             foreach (var pair in _contexts)
             {
-                var fence = pair.Value.RetirementFence;
-                if (fence.HasValue ? fence.Value.passed : PathTracingFrame.Index - pair.Value.LastUsedFrame > ContextReleaseFrames)
+                var retirement = pair.Value.Retirement;
+                if (retirement.HasValue ? retirement.Value.Passed : PathTracingFrame.Index - pair.Value.LastUsedFrame > ContextReleaseFrames)
                     _expired.Add(pair.Key);
             }
             foreach (var id in _expired)
             {
                 var context = _contexts[id];
-                _denoiser?.Release(id, gpuCompleted: context.RetirementFence.HasValue);
+                _denoiser?.Release(id, gpuCompleted: context.Retirement.HasValue);
                 context.Dispose();
                 _contexts.Remove(id);
             }
