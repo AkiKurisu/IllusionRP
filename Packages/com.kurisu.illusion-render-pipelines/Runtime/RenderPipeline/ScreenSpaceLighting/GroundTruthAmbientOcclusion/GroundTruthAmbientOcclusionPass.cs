@@ -509,9 +509,7 @@ namespace Illusion.Rendering
                 }
             }
             
-            // Set global texture and parameters
-            SetGlobalAOParam(renderGraph, settings);
-            SetGlobalAOTexture(renderGraph, denoisedAO);
+            PublishAO(renderGraph, denoisedAO, settings.directLightingStrength.value);
         }
 
         private TextureHandle RenderAOComputePass(RenderGraph renderGraph, TextureHandle aoPackedData, 
@@ -730,35 +728,19 @@ namespace Illusion.Rendering
             }
         }
         
-        private void SetGlobalAOParam(RenderGraph renderGraph, GroundTruthAmbientOcclusion settings)
+        private void PublishAO(RenderGraph renderGraph, TextureHandle aoTexture, float directLightingStrength)
         {
-            using (var builder = renderGraph.AddUnsafePass<SetGlobalVectorPassData>("Set Global AO Vector", out var passData, profilingSampler))
+            using (var builder = renderGraph.AddUnsafePass<SetGlobalVectorPassData>("Publish Ambient Occlusion", out var passData, profilingSampler))
             {
-                passData.AmbientOcclusionParam = new Vector4(1f, 0f, 0f, settings.directLightingStrength.value);
-                
+                passData.AmbientOcclusionParam = new Vector4(1f, 0f, 0f, directLightingStrength);
+                builder.UseTexture(aoTexture, AccessFlags.Read);
+                builder.SetGlobalTextureAfterPass(aoTexture, IllusionShaderProperties.ScreenSpaceOcclusionTexture);
                 builder.AllowPassCulling(false);
                 builder.AllowGlobalStateModification(true);
-                
+
                 builder.SetRenderFunc(static (SetGlobalVectorPassData data, UnsafeGraphContext context) =>
                 {
                     context.cmd.SetGlobalVector(ShaderConstants._AmbientOcclusionParam, data.AmbientOcclusionParam);
-                });
-            }
-        }
-
-        private void SetGlobalAOTexture(RenderGraph renderGraph, TextureHandle aoTexture)
-        {
-            using (var builder = renderGraph.AddUnsafePass<SetGlobalAOPassData>("Set Global AO Texture", out var passData, profilingSampler))
-            {
-                builder.UseTexture(aoTexture);
-                passData.AOTexture = aoTexture;
-
-                builder.AllowPassCulling(false);
-                builder.AllowGlobalStateModification(true);
-                
-                builder.SetRenderFunc(static (SetGlobalAOPassData data, UnsafeGraphContext context) =>
-                {
-                    context.cmd.SetGlobalTexture(IllusionShaderProperties.ScreenSpaceOcclusionTexture, data.AOTexture);
                 });
             }
         }
@@ -834,11 +816,6 @@ namespace Illusion.Rendering
         private class SetGlobalVectorPassData
         {
             internal Vector4 AmbientOcclusionParam;
-        }
-
-        private class SetGlobalAOPassData
-        {
-            internal TextureHandle AOTexture;
         }
 
         private static class ShaderConstants
