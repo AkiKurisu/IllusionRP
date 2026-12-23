@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.4.6 |
 | Status | Living |
-| Date | 2026-12-20 |
+| Date | 2026-12-23 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Area Lights](area-lights.md), [Ray Tracing Scene](ray-tracing-scene.md) |
 
 IllusionRP resources connect producers, material consumers and temporal rendering. [Rendering Pipeline](rendering-pipeline.md) owns frame order; feature specifications own the meaning of their outputs.
@@ -30,7 +30,7 @@ The renderer resource asset references the shaders, lookup textures and meshes r
 |---|---|
 | Forward GBuffer and camera normals | Material prepass → ambient occlusion, SSR, SSGI and denoisers. Wet surfaces update the same surface description before those consumers. |
 | Opaque depth pyramid | Opaque camera depth → screen-space traces and depth history. Transparent proxy depth never becomes its source. |
-| Ambient occlusion | AO producer → opaque lighting. |
+| Ambient occlusion | The AO producer publishes final visibility as a render-graph global texture. Material draws that read it keep the result live across intervening passes, including contact shadow denoising. |
 | SSR lighting | Opaque SSR, then [ray traced global illumination](ray-traced-global-illumination.md#output-and-composition) specular merged into its remainder → opaque materials; transparent SSR replaces the published result before transparent materials. |
 | Indirect diffuse | SSGI, or [ray traced global illumination](ray-traced-global-illumination.md) in its place → eligible material lighting. |
 | Screen-space shadow visibility | Shadow production and filtering → opaque lighting. See [Per-Object Shadows](directional-per-object-shadows.md). |
