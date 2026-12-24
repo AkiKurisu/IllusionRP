@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.4.5 |
 | Status | Living |
-| Date | 2026-12-17 |
+| Date | 2026-12-24 |
 | Related Specs | [Render Resources](render-resources.md), [Materials and Shaders](materials-and-shaders.md) |
 
 IllusionRP extends URP's Universal Renderer through a renderer feature rather than owning a separate raster pipeline. Forward and Forward+ are the supported material paths. URP retains its standard stages; IllusionRP inserts feature work and publishes the state its materials consume.
@@ -73,6 +73,10 @@ New dependencies use explicit recorded resource chains or distinct injection poi
 | Probe bake capture | Only the capture chain, without unrelated IllusionRP effects. |
 
 Pass instances may be shared between cameras; temporal contents must not be. Every camera establishes its own state and valid bindings before consumption.
+
+## DLSS Super Resolution
+
+When enabled, IllusionRP registers its own temporal upscaler separately from URP's built-in DLSS. URP owns the options, camera jitter and resolution selection. Quality presets request a fixed input resolution, with DLAA at native size. Custom scaling leaves the input size to the pipeline. URP owns the lifetime of each camera's upscaler context. Each eye has its own history, reset when the resolution, mode or preset changes or the camera requests a reset.
 
 ## DLSS Neural Rendering
 

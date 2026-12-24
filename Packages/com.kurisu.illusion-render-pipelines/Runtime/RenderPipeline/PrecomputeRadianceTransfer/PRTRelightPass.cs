@@ -129,7 +129,7 @@ namespace Illusion.Rendering.PRTGI
             if (_selected.Count == 0) return;
             RecordMetadata(graph);
             TextureHandle environment = _environment.Record(graph, camera, frameData.Get<UniversalLightData>(),
-                _rendererData.GetExposureTexture(), frameData.Get<UniversalResourceData>().activeColorTexture);
+                _rendererData.GetExposureTexture());
             foreach (var sector in _selected)
             {
                 var lighting = sector.Lighting;
@@ -151,7 +151,7 @@ namespace Illusion.Rendering.PRTGI
 
         private void RemoveUnusedCameras()
         {
-            using (ListPool<Camera>.Get(out var expired))
+            using (UnityEngine.Pool.ListPool<Camera>.Get(out var expired))
             {
                 foreach (var pair in _publications)
                     if (!pair.Key || PRTRelightFrame.Index - pair.Value.LastUsedFrame > 120)

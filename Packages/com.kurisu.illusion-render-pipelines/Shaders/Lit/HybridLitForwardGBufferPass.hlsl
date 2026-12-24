@@ -12,26 +12,23 @@ float _WetSurfacePackedEnabled;
 // MRT: SV_Target0 = forward smoothness buffer, SV_Target1 = _CameraNormalsTexture (same packing as DepthNormals pass)
 
 // Samples only what alpha clip, normal and smoothness need; the full surface fetch is not required here.
-void InitializeLitForwardGBufferData(float2 uv, out half alpha, out half3 normalTS, out half smoothness)
+void InitializeLitForwardGBufferData(float2 uv, out half3 normalTS, out half smoothness)
 {
-#if defined(_ALPHATEST_ON) || defined(_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A)
-    half albedoAlpha = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap)).a;
+#if defined(_ALPHATEST_ON) || FEATURES_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
+    half albedoAlpha = SampleBaseMap(uv).a;
 #else
     half albedoAlpha = half(1.0);
 #endif
-    alpha = Alpha(albedoAlpha, _BaseColor, _Cutoff);
+    AlphaDiscard(UseSmoothnessTextureAlbedoChannelA() ? GetBaseColor().a : albedoAlpha * GetBaseColor().a, GetCutoff());
     smoothness = SampleMetallicSpecGloss(uv, albedoAlpha).a;
 
-#if defined(_NORMALMAP) || defined(_DETAIL)
-    normalTS = SampleNormal(uv, TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap), _BumpScale);
-    #if defined(_DETAIL)
-    half detailMask = SAMPLE_TEXTURE2D(_DetailMask, sampler_DetailMask, uv).a;
-    float2 detailUv = uv * _DetailAlbedoMap_ST.xy + _DetailAlbedoMap_ST.zw;
-    normalTS = ApplyDetailNormal(detailUv, normalTS, detailMask);
-    #endif
-#else
-    normalTS = half3(0.0, 0.0, 1.0);
-#endif
+    normalTS = SampleNormal(uv);
+    if (UseDetailMap())
+    {
+        half detailMask = SampleDetailMask(uv).a;
+        float2 detailUv = uv * GetDetailAlbedoMapST().xy + GetDetailAlbedoMapST().zw;
+        normalTS = ApplyDetailNormal(detailUv, normalTS, detailMask);
+    }
 }
 
 void LitForwardGBufferMRTFragment(
@@ -42,13 +39,8 @@ void LitForwardGBufferMRTFragment(
     UNITY_SETUP_INSTANCE_ID(input);
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
-#if defined(_PARALLAXMAP)
 #if defined(REQUIRES_TANGENT_SPACE_VIEW_DIR_INTERPOLATOR)
-    half3 viewDirTS = input.viewDirTS;
-#else
-    half3 viewDirTS = GetViewDirectionTangentSpace(input.tangentWS, input.normalWS, input.viewDirWS);
-#endif
-    ApplyPerPixelDisplacement(viewDirTS, input.uv);
+    ApplyPerPixelDisplacement(input.viewDirTS, input.uv);
 #endif
 
     half3 normalTS;
@@ -64,30 +56,27 @@ void LitForwardGBufferMRTFragment(
         InitializeStandardLitSurfaceData(input.uv, wetSource);
         normalTS = wetSource.normalTS;
         smoothness = wetSource.smoothness;
-        #ifdef _SPECULAR_SETUP
-            half3 sourceSpecular = wetSource.specular;
-        #else
-            half3 sourceSpecular = lerp(half3(0.04h, 0.04h, 0.04h),
-                wetSource.albedo, wetSource.metallic);
-        #endif
+        half3 sourceSpecular = IsSpecularSetup() ? wetSource.specular
+            : lerp(half3(0.04h, 0.04h, 0.04h), wetSource.albedo, wetSource.metallic);
         outSmoothness = PackWetSurfaceForwardData(smoothness, wetSource.smoothness, sourceSpecular);
     }
     else
     {
-        half alpha;
-        InitializeLitForwardGBufferData(input.uv, alpha, normalTS, smoothness);
+        InitializeLitForwardGBufferData(input.uv, normalTS, smoothness);
         outSmoothness = half4(smoothness, smoothness, smoothness, smoothness);
     }
 
-#if defined(_NORMALMAP) || defined(_DETAIL)
-    half sgn = input.tangentWS.w;
-    half3 bitangent = sgn * cross(input.normalWS.xyz, input.tangentWS.xyz);
-    float3 normalWS = TransformTangentToWorld(normalTS, half3x3(input.tangentWS.xyz, bitangent.xyz, input.normalWS.xyz));
-#else
     float3 normalWS = input.normalWS;
+#if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
+    if (UseNormalMap() || UseDetailMap())
+    {
+        half sgn = input.tangentWS.w;
+        half3 bitangent = sgn * cross(input.normalWS.xyz, input.tangentWS.xyz);
+        normalWS = TransformTangentToWorld(normalTS, half3x3(input.tangentWS.xyz, bitangent.xyz, input.normalWS.xyz));
+    }
 #endif
 
-    outNormalWS = half4(NormalizeNormalPerPixel(normalWS), 0.0);
+    outNormalWS = half4(NormalizeNormalPerPixel(normalWS, UseNormalMap()), 0.0);
 }
 
 #endif

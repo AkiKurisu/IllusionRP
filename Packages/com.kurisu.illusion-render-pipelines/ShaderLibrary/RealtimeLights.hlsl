@@ -38,11 +38,7 @@ half IllusionAdditionalLightShadow(int lightIndex, float3 positionWS, float3 nor
 {
     half4 shadowParams = GetAdditionalLightShadowParams(lightIndex);
     float4 bias = _AdditionalLightShadowReceiverBiases[lightIndex];
-#if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
-    float3 lightPosition = _AdditionalLightsBuffer[lightIndex].position.xyz;
-#else
     float3 lightPosition = _AdditionalLightsPosition[lightIndex].xyz;
-#endif
     float3 receiverPosition = positionWS + EvalShadow_NormalBiasProj(
         bias.x, 1.0, normalWS, distance(lightPosition, positionWS));
     half realtimeShadow = AdditionalLightRealtimeShadow(lightIndex, receiverPosition, lightDirection,
@@ -66,11 +62,7 @@ Light IllusionGetAdditionalLight(uint i, InputData inputData, half4 shadowMask, 
     int lightIndex = GetPerObjectLightIndex(i);
 #endif
     Light light = GetAdditionalPerObjectLight(lightIndex, inputData.positionWS);
-#if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
-    half4 occlusionProbeChannels = _AdditionalLightsBuffer[lightIndex].occlusionProbeChannels;
-#else
     half4 occlusionProbeChannels = _AdditionalLightsOcclusionProbes[lightIndex];
-#endif
     light.shadowAttenuation = IllusionAdditionalLightShadow(lightIndex, inputData.positionWS,
         inputData.normalWS, light.direction, shadowMask, occlusionProbeChannels);
 #if defined(_LIGHT_COOKIES)

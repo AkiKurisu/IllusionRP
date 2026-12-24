@@ -2,7 +2,7 @@
   "name": "com.kurisu.illusion-render-pipelines",
   "displayName": "Illusion RP",
   "version": "1.4.6",
-  "unity": "6000.3",
+  "unity": "6000.7",
   "description": "Unity high-definition graphics plugin for Universal Render Pipelines.",
   "repository": {
     "type": "git",
@@ -10,7 +10,7 @@
     "directory": "Packages/com.kurisu.illusion-render-pipelines"
   },
   "dependencies": {
-    "com.unity.render-pipelines.universal": "17.3.0",
+    "com.unity.render-pipelines.universal": "17.7.0",
     "com.unity.mathematics": "1.3.2",
     "com.unity.collections": "2.2.1",
     "com.unity.burst": "1.8.13"

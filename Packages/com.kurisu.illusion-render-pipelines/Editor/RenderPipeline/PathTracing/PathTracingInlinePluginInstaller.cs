@@ -21,8 +21,24 @@ namespace Illusion.Rendering.Editor
             EditorApplication.delayCall += Install;
         }
 
+        private static void OnPlayModeChanged(PlayModeStateChange state)
+        {
+            if (state != PlayModeStateChange.EnteredEditMode)
+                return;
+
+            EditorApplication.playModeStateChanged -= OnPlayModeChanged;
+            EditorApplication.delayCall += Install;
+        }
+
         internal static void Install()
         {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                EditorApplication.playModeStateChanged -= OnPlayModeChanged;
+                EditorApplication.playModeStateChanged += OnPlayModeChanged;
+                return;
+            }
+
             if (!PathTracingInlineGenerator.IsEnabled)
                 return;
             string previousPath = InstalledFolder + "GfxPluginUnityRhiBindless.dll";

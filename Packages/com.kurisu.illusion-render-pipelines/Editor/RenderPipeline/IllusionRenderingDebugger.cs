@@ -9,9 +9,8 @@ namespace Illusion.Rendering.Editor
         public static void ShowWindow()
         {
             EditorApplication.ExecuteMenuItem("Window/Analysis/Rendering Debugger");
-            int index = DebugManager.instance.PanelIndex(IllusionDebugPanels.FeaturesPanelName);
-            if (index >= 0)
-                DebugManager.instance.RequestEditorWindowPanelIndex(index);
+            if (DebugManager.instance.PanelIndex(IllusionDebugPanels.FeaturesPanelName) >= 0)
+                DebugManager.instance.RequestPanelSelection(IllusionDebugPanels.FeaturesPanelName);
         }
     }
 }

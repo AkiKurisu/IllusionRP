@@ -177,7 +177,7 @@ namespace Illusion.Rendering.Shadows
         public void Add(Renderer renderer)
         {
             int drawCallInitialCount = m_DrawCalls.Count;
-            List<Material> materialList = ListPool<Material>.Get();
+            List<Material> materialList = UnityEngine.Pool.ListPool<Material>.Get();
 
             try
             {
@@ -203,7 +203,7 @@ namespace Illusion.Rendering.Shadows
             }
             finally
             {
-                ListPool<Material>.Release(materialList);
+                UnityEngine.Pool.ListPool<Material>.Release(materialList);
             }
         }
 

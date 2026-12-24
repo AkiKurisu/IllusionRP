@@ -26,16 +26,8 @@ namespace Illusion.Rendering
     [Serializable]
     public sealed class DLSSUpscalerOptions : UpscalerOptions
     {
-        internal delegate bool OptimalSettingsResolver(int outputWidth, int outputHeight,
-            DLSSQualityMode mode, out int renderWidth, out int renderHeight);
-
-        internal static OptimalSettingsResolver OptimalSettingsQuery;
-
         [Tooltip("DLSS performance and quality mode. Native runs DLAA at full internal resolution.")]
         public DLSSQualityMode qualityMode = DLSSQualityMode.Quality;
-
-        [Tooltip("When enabled, Quality Mode drives the internal resolution and URP Render Scale. When disabled, Render Scale drives the DLSS input size.")]
-        public bool fixedResolutionMode = true;
 
         [Tooltip("NGX network preset hint for the active quality mode.")]
         public DLSSPreset preset = DLSSPreset.Default;
@@ -47,14 +39,6 @@ namespace Illusion.Rendering
         {
             if (mode == DLSSQualityMode.Native)
                 return 1.0f;
-
-            const int referenceWidth = 1920;
-            const int referenceHeight = 1080;
-            if (OptimalSettingsQuery != null &&
-                OptimalSettingsQuery(referenceWidth, referenceHeight, mode, out int renderWidth, out _))
-            {
-                return Mathf.Clamp((float)renderWidth / referenceWidth, 0.1f, 1.0f);
-            }
 
             return mode switch
             {

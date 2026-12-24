@@ -39,7 +39,7 @@ namespace Illusion.Rendering.PathTracing
             _collectedPerObjectSelector = perObjectSelector;
             _collectedPerObjectLayers = perObjectLayers;
             _sceneLights.Clear();
-            _sceneLights.AddRange(Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None));
+            _sceneLights.AddRange(Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude));
             _sceneLights.Sort(_byEntityId);
             Lights.Clear(); LightsEx.Clear(); LightIds.Clear(); DistantLights.Clear(); _rectangles.Clear();
             Targets.Clear(); _targetIndices.Clear();

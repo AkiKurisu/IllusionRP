@@ -5,6 +5,19 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- IllusionRP and UnityRHI now require Unity 6.7 and URP 17.7. The sample project uses Addressables 4.2 and requires new binary catalogs for content built with Addressables 2.9.
+- Select NVIDIA DLSS in the URP upscaler priority list and choose Quality Mode or Custom Scaling in its resolution settings.
+- Update shadows, transparent depth, bloom, and shader variant selection for URP 17.7. IllusionRP reflections remain independent of URP reflections.
+
+### Fixed
+
+- Restore Hybrid Lit, SpeedTree 7, and volumetric fog shader compatibility with Unity 6.7.
+- Defer ray tracing plugin updates requested during Play Mode until the Editor returns to Edit Mode.
+
 ## [1.4.6] - 2026-12-20
 
 ### Added

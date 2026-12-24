@@ -73,11 +73,7 @@ half VolumetricAdditionalLightRealtimeShadow(int lightIndex, float3 positionWS, 
         shadowSliceIndex += cubemapFaceId;
     }
 
-    #if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
-        float4 shadowCoord = mul(_AdditionalLightsWorldToShadow_SSBO[shadowSliceIndex], float4(positionWS, 1.0));
-    #else
-        float4 shadowCoord = mul(_AdditionalLightsWorldToShadow[shadowSliceIndex], float4(positionWS, 1.0));
-    #endif
+    float4 shadowCoord = mul(_AdditionalLightsWorldToShadow[shadowSliceIndex], float4(positionWS, 1.0));
 
     return VolumetricSampleShadowmap(TEXTURE2D_ARGS(_AdditionalLightsShadowmapTexture, sampler_LinearClampCompare), shadowCoord, shadowParams, true);
 #else

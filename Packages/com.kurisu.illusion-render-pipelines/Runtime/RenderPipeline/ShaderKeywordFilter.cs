@@ -33,7 +33,7 @@ namespace Illusion.Rendering
         // ReSharper disable once UnusedMember.Local
         // Override priority in UniversalRenderPipelinePrefitering
         // Prefer Depth Normal, see GroundTruthAmbientOcclusion.cs
-        [SelectIf(true, overridePriority: true, keywordNames: ScreenSpaceAmbientOcclusion.k_SourceDepthNormalsKeyword)]
+        [SelectIf(true, overridePriority: true, keywordNames: ScreenSpaceAmbientOcclusionKeywords.k_SourceDepthNormalsKeyword)]
         private const bool RequiresScreenSpaceOcclusionDepthNormals = true;
         
         // ReSharper disable once UnusedMember.Local

@@ -138,7 +138,6 @@ namespace Illusion.Rendering.AreaLights
 
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
-            var resource = frameData.Get<UniversalResourceData>();
             var cameraData = frameData.Get<UniversalCameraData>();
             var lightData = frameData.Get<UniversalLightData>();
             var renderingData = frameData.Get<UniversalRenderingData>();
@@ -183,9 +182,7 @@ namespace Illusion.Rendering.AreaLights
 
             BindShadowGlobalResources(renderGraph, areaShadowResult, cookieAtlas);
 
-            // The camera need to be setup again after the shadows since those passes override some settings
-            UniversalRenderer renderer = (UniversalRenderer)cameraData.renderer;
-            renderer.SetupRenderGraphCameraProperties(renderGraph, resource.activeColorTexture);
+            ((UniversalRenderer)cameraData.renderer).RestoreRenderGraphCameraProperties(renderGraph);
         }
 
         // Resubmit the URP per-light culling infos plus one perspective split per rectangle light shadow request,

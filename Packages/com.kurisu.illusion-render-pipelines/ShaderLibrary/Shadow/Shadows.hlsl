@@ -50,16 +50,18 @@ float4 IllusionTransformWorldToShadowCoord(float3 positionWS)
 }
 
 // Vertex shader
-float4 IllusionGetShadowCoord(VertexPositionInputs vertexInput)
+float4 IllusionGetShadowCoord(VertexPositionInputs vertexInput, bool isSurfaceTypeTransparent)
 {
-#if defined(_MAIN_LIGHT_SHADOWS_SCREEN) && (SURFACE_TYPE_RECEIVE_SCREEN_SPACE_SHADOWS)
-    return ComputeScreenPos(vertexInput.positionCS);
+#if defined(_TRANSPARENT_WRITE_DEPTH)
+    isSurfaceTypeTransparent = false;
+#endif
+    if (MainLightScreenShadowsAvailable() && !isSurfaceTypeTransparent)
+        return vertexInput.positionNDC;
+
+#if APPLY_SHADOW_BIAS_FRAGMENT
+    return float4(vertexInput.positionWS, 1.0); // No need to calculate in vertex shader
 #else
-    #if APPLY_SHADOW_BIAS_FRAGMENT
-        return float4(vertexInput.positionWS, 1.0); // No need to calculate in vertex shader
-    #else
-        return TransformWorldToShadowCoord(vertexInput.positionWS);
-    #endif
+    return TransformWorldToShadowCoord(vertexInput.positionWS);
 #endif
 }
 

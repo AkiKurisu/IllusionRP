@@ -105,8 +105,8 @@ SpeedTreeVertexOutput SpeedTree7Vert(SpeedTreeVertexInput input)
     output.clipPos = vertexInput.positionCS;
     OUTPUT_SH4(vertexInput.positionWS, output.normalWS.xyz, viewDirWS, output.vertexSH, output.probeOcclusion);
 
-    #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
-        output.shadowCoord = GetShadowCoord(vertexInput);
+    #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
+        output.shadowCoord = GetShadowCoord(vertexInput, IsSurfaceTypeTransparent());
     #endif
 
     return output;
@@ -178,11 +178,8 @@ half4 SpeedTree7FragDepthNormalBillboard(SpeedTreeVertexDepthNormalOutput input)
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     half2 uv = input.uvHueVariation.xy;
-    half4 diffuse = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_MainTex, sampler_MainTex));
-    diffuse.a *= _Color.a;
-
     #ifdef SPEEDTREE_ALPHATEST
-        AlphaDiscard(diffuse.a, _Cutoff);
+        SampleSpeedTree7AlbedoAlpha(uv);
     #endif
 
     #ifdef LOD_FADE_CROSSFADE
@@ -190,7 +187,7 @@ half4 SpeedTree7FragDepthNormalBillboard(SpeedTreeVertexDepthNormalOutput input)
     #endif
 
     #if defined(EFFECT_BUMP)
-        half3 normalTS = SampleNormal(uv, TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap));
+        half3 normalTS = SampleNormal(uv);
         half3 normalWS = TransformTangentToWorld(normalTS, half3x3(input.tangentWS.xyz, input.bitangentWS.xyz, input.normalWS.xyz)).xyz;
     #else
         half3 normalWS = input.normalWS.xyz;

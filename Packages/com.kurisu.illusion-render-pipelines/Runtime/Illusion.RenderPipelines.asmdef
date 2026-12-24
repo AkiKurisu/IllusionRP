@@ -23,13 +23,8 @@
     "versionDefines": [
         {
             "name": "com.unity.render-pipelines.universal",
-            "expression": "17.3.0",
+            "expression": "17.7.0",
             "define": "URP_INSTALL"
-        },
-        {
-            "name": "com.unity.render-pipelines.core",
-            "expression": "17.4.0",
-            "define": "ILLUSION_CORE_17_4_OR_NEWER"
         },
         {
             "name": "com.kurisu.ceres",

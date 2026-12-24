@@ -107,8 +107,13 @@ float3 EvaluatePRTWorldLighting(float3 position, float3 normal, uint renderingLa
         bool directional = light.positionType.w == 0;
         float3 lightVector = directional ? light.directionRange.xyz : light.positionType.xyz - position;
         float distanceSqr = max(dot(lightVector, lightVector), HALF_MIN_SQRT);
-        float3 direction = lightVector * rsqrt(distanceSqr);
+        float distRsqrt = rsqrt(distanceSqr);
+        float3 direction = lightVector * distRsqrt;
+#if UNITY_PLATFORM_META_QUEST
+        float attenuation = directional ? 1 : DistanceAttenuation(distanceSqr, light.attenuation.xy, distRsqrt);
+#else
         float attenuation = directional ? 1 : DistanceAttenuation(distanceSqr, light.attenuation.xy);
+#endif
         if (light.positionType.w == 2) attenuation *= AngleAttenuation(light.directionRange.xyz, direction, light.attenuation.zw);
         float cosine = saturate(dot(normal, direction));
         if (cosine <= 0 || attenuation <= 0) continue;

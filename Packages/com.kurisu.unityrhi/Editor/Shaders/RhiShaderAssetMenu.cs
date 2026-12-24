@@ -6,11 +6,11 @@ namespace UnityRhi.EditorTools
     {
         [MenuItem("Assets/Create/UnityRHI/RHI Shader")]
         private static void CreateShaderModule() =>
-            ProjectWindowUtil.CreateAssetWithContent("New RHI Shader.rhishader", "");
+            ProjectWindowUtil.CreateAssetWithTextContent("New RHI Shader.rhishader", "");
 
         [MenuItem("Assets/Create/UnityRHI/Shader Keywords")]
         private static void CreateShaderKeywords() =>
-            ProjectWindowUtil.CreateAssetWithContent(
+            ProjectWindowUtil.CreateAssetWithTextContent(
                 "New RHI Shader Keywords.rhikeywords", "");
     }
 }

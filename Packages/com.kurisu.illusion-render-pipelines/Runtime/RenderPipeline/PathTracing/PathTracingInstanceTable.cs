@@ -171,7 +171,7 @@ namespace Illusion.Rendering.PathTracing
         {
             _scanned = true;
             ConsumeChanges();
-            foreach (var renderer in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            foreach (var renderer in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
                 Evaluate(renderer);
             UnsavedRenderers.RemoveAll(renderer => !renderer);
             foreach (var renderer in UnsavedRenderers)

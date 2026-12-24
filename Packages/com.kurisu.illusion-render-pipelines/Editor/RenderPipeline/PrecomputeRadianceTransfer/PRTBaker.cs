@@ -49,10 +49,10 @@ namespace Illusion.Rendering.Editor
         {
             if (_scene != null) return;
             using var scope = SceneMarker.Auto();
-            Renderer[] renderers = UObject.FindObjectsByType<Renderer>(FindObjectsSortMode.None)
+            Renderer[] renderers = UObject.FindObjectsByType<Renderer>()
                 .Where(r => (GameObjectUtility.GetStaticEditorFlags(r.gameObject) & StaticEditorFlags.ContributeGI) != 0)
                 .ToArray();
-            renderers = SelectHighestDetailLodRenderers(renderers, UObject.FindObjectsByType<LODGroup>(FindObjectsSortMode.None));
+            renderers = SelectHighestDetailLodRenderers(renderers, UObject.FindObjectsByType<LODGroup>());
             _scene = new PRTBakeScene(renderers);
             if (_scene.emptyGeometry.Length > 0)
                 IllusionLog.Verbose($"PRT: Capture skipped empty geometry: {string.Join("; ", _scene.emptyGeometry)}.");

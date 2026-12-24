@@ -32,8 +32,7 @@ namespace Illusion.Rendering
             AddPanel(FeaturesPanelName, CreateFeatureWidgets());
             AddPanel(DebugPanelName, CreateDebugWidgets());
             AddPanel(PathTracingPanelName, CreatePathTracingWidgets());
-            var timingsPanel = AddPanel(TimingsPanelName, CreateTimingWidgets());
-            timingsPanel.flags |= DebugUI.Flags.EditorForceUpdate;
+            AddPanel(TimingsPanelName, CreateTimingWidgets());
             DebugManager.instance.RegisterData(this);
         }
 
@@ -71,13 +70,12 @@ namespace Illusion.Rendering
                 reset();
         };
 
-        private DebugUI.Panel AddPanel(string displayName, IEnumerable<DebugUI.Widget> widgets)
+        private void AddPanel(string displayName, IEnumerable<DebugUI.Widget> widgets)
         {
             var panel = DebugManager.instance.GetPanel(displayName, true, GroupIndex, true);
             _panels.Add(panel);
             foreach (var widget in widgets)
                 panel.children.Add(widget);
-            return panel;
         }
 
         private void Remove()

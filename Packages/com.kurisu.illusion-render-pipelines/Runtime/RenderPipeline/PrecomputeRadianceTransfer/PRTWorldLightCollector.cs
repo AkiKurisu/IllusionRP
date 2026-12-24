@@ -16,7 +16,7 @@ namespace Illusion.Rendering.PRTGI
         internal PRTRelightLightingSnapshot Capture(PRTProbeVolumeAsset asset, bool enableShadows, bool fragmentBias)
         {
             var bounds = asset.GeometryBounds;
-            var sceneLights = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var sceneLights = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude);
             var lights = new List<PRTWorldLightSnapshot>();
             var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             bool useLayers = pipeline && pipeline.useRenderingLayers;

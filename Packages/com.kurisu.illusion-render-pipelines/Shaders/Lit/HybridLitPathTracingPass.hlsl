@@ -61,7 +61,10 @@ void PathTracingAnyHit(inout IllusionPathPayload payload : SV_RayPayload, Attrib
 #endif
     PathTracingHitContext hit = PathTracingGetCoverageContext(attributes, payload);
     g_PathTracingClipped = false;
-    half alpha = Alpha(SampleAlbedoAlpha(HybridLitPathTracingUV(hit), TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap)).a, _BaseColor, _Cutoff);
+    half alpha = GetBaseColor().a;
+    if (!UseSmoothnessTextureAlbedoChannelA())
+        alpha *= SampleBaseMap(HybridLitPathTracingUV(hit)).a;
+    alpha = AlphaDiscard(alpha, GetCutoff());
     if (g_PathTracingClipped)
     {
         IgnoreHit();
