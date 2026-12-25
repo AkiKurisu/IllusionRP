@@ -3,6 +3,9 @@
 #pragma kernel BilateralFilterHSingleDirectional        BILATERAL_FILTER=BilateralFilterHSingleDirectional      SINGLE_CHANNEL DIRECTIONAL_LIGHT
 #pragma kernel BilateralFilterVSingleDirectional        BILATERAL_FILTER=BilateralFilterVSingleDirectional      FINAL_PASS SINGLE_CHANNEL DIRECTIONAL_LIGHT
 
+#pragma kernel BilateralFilterHContact                  BILATERAL_FILTER=BilateralFilterHContact                SINGLE_CHANNEL DIRECTIONAL_LIGHT CONTACT_SHADOW_FILTER
+#pragma kernel BilateralFilterVContact                  BILATERAL_FILTER=BilateralFilterVContact                FINAL_PASS SINGLE_CHANNEL DIRECTIONAL_LIGHT CONTACT_SHADOW_FILTER
+
 #pragma kernel BilateralFilterHColorDirectional         BILATERAL_FILTER=BilateralFilterHColorDirectional       DIRECTIONAL_LIGHT
 #pragma kernel BilateralFilterVColorDirectional         BILATERAL_FILTER=BilateralFilterVColorDirectional       FINAL_PASS DIRECTIONAL_LIGHT
 
@@ -49,6 +52,9 @@ groupshared float3 gs_Position[SHADOW_DENOISER_CACHE_SIZE];
 groupshared float3 gs_Normal[SHADOW_DENOISER_CACHE_SIZE];
 groupshared float  gs_Z01[SHADOW_DENOISER_CACHE_SIZE];
 groupshared uint   gs_Valid[SHADOW_DENOISER_CACHE_SIZE];
+#if defined(CONTACT_SHADOW_FILTER)
+groupshared uint   gs_HasShadow;
+#endif
 #if SINGLE_CHANNEL
 groupshared float  gs_Color[SHADOW_DENOISER_CACHE_SIZE];
 #else
@@ -79,6 +85,28 @@ void BILATERAL_FILTER(uint3 dispatchThreadId : SV_DispatchThreadID, uint2 groupT
     const int2 centerCoord = groupBase + tid * passIncr;
     const int cacheCount = SHADOW_DENOISER_TILE_SIZE + 2 * maxRadius;
 
+#if defined(CONTACT_SHADOW_FILTER)
+    // Include both halos so a shadow outside the strip can still reach its edge.
+    if (tid == 0)
+        gs_HasShadow = 0u;
+    GroupMemoryBarrierWithGroupSync();
+    for (int slot = tid; slot < cacheCount; slot += SHADOW_DENOISER_TILE_SIZE)
+    {
+        const int2 pixel = clamp(groupBase + (slot - maxRadius) * passIncr, 0, screenSize - 1);
+        const float shadow = LOAD_TEXTURE2D_X(_DenoiseInputTexture, pixel).x;
+        gs_Color[slot] = shadow;
+        if (shadow != 0.0)
+            InterlockedOr(gs_HasShadow, 1u);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (gs_HasShadow == 0u)
+    {
+        if (all(centerCoord < screenSize))
+            _DenoiseOutputTextureRW[COORD_TEXTURE2D_X(centerCoord)] = 0.0;
+        return;
+    }
+#endif
+
     // Populate the 1D strip plus halo once per group, skipping skybox and out-of-bounds texels.
     for (int i = tid; i < cacheCount; i += SHADOW_DENOISER_TILE_SIZE)
     {
@@ -100,10 +128,10 @@ void BILATERAL_FILTER(uint3 dispatchThreadId : SV_DispatchThreadID, uint2 groupT
         gs_Position[i] = tap.position;
         gs_Normal[i] = tap.normal;
         gs_Z01[i] = tap.z01;
-    #if SINGLE_CHANNEL
-        gs_Color[i] = LOAD_TEXTURE2D_X(_DenoiseInputTexture, coord).x;
-    #else
+    #if !SINGLE_CHANNEL
         gs_Color[i] = LOAD_TEXTURE2D_X(_DenoiseInputTexture, coord).xyz;
+    #elif !defined(CONTACT_SHADOW_FILTER)
+        gs_Color[i] = LOAD_TEXTURE2D_X(_DenoiseInputTexture, coord).x;
     #endif
         gs_Valid[i] = 1u;
     }

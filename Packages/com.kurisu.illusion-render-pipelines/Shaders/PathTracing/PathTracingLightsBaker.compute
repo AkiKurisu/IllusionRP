@@ -2,7 +2,6 @@
 #pragma require WaveBasic WaveVote WaveBallot WaveMath WaveMultiPrefix
 #pragma only_renderers d3d11
 
-#pragma kernel ResetPastToCurrentHistory
 #pragma kernel EnvLightsBackupPast
 #pragma kernel EnvLightsSubdivideBase
 #pragma kernel EnvLightsSubdivideBoost

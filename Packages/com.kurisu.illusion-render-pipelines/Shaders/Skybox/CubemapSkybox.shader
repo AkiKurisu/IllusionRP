@@ -14,6 +14,7 @@ Shader "Universal Render Pipeline/Cubemap Skybox"
 		Tags
 		{
 			"PreviewType" = "Skybox"
+			"PathTracingSky" = "Cubemap"
 			"Queue" = "Background"
 			"RenderType" = "Background"
 			"RenderPipeline" = "UniversalPipeline"

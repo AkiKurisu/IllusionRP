@@ -45,7 +45,7 @@ namespace Illusion.Rendering.Shadows
             _rendererData = rendererData;
             renderPassEvent = IllusionRenderPassEvent.DiffuseShadowDenoisePass;
             _profilingSampler = new ProfilingSampler("Diffuse Shadow Denoise");
-            _denoiser = new DiffuseShadowDenoiser(_rendererData.RuntimeResources.diffuseShadowDenoiserCS);
+            _denoiser = new DiffuseShadowDenoiser(_rendererData.RuntimeResources.diffuseShadowDenoiserCS, contactShadows: true);
             ConfigureInput(ScriptableRenderPassInput.Depth | ScriptableRenderPassInput.Normal);
         }
 

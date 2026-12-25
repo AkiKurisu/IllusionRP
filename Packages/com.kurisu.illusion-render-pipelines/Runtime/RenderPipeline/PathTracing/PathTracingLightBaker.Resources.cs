@@ -20,7 +20,6 @@ namespace Illusion.Rendering.PathTracing
     internal sealed class PathTracingLightBakerKernels
     {
         public readonly ComputeShader Shader;
-        public readonly int ResetPastToCurrentHistory;
         public readonly int EnvLightsBackupPast;
         public readonly int EnvLightsSubdivideBase;
         public readonly int EnvLightsSubdivideBoost;
@@ -43,7 +42,6 @@ namespace Illusion.Rendering.PathTracing
         public PathTracingLightBakerKernels(ComputeShader shader)
         {
             Shader = shader;
-            ResetPastToCurrentHistory = shader.FindKernel(nameof(ResetPastToCurrentHistory));
             EnvLightsBackupPast = shader.FindKernel(nameof(EnvLightsBackupPast));
             EnvLightsSubdivideBase = shader.FindKernel(nameof(EnvLightsSubdivideBase));
             EnvLightsSubdivideBoost = shader.FindKernel(nameof(EnvLightsSubdivideBoost));

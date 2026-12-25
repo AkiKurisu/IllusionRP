@@ -16,6 +16,8 @@ namespace Illusion.Rendering
     /// </summary>
     internal sealed class RayTracedGlobalIlluminationPass : ScriptableRenderPass, IDisposable
     {
+        internal RayTracedGISceneBuildPass SceneBuild { get; } = new();
+
         private const int ContextReleaseFrames = 60;
 
 
@@ -162,7 +164,6 @@ namespace Illusion.Rendering
             internal Matrix4x4 ProjectionMatrix;
             internal Matrix4x4 WorldToClip;
             internal float SubsurfaceRayBias;
-            internal int Frame;
             internal int Width;
             internal int Height;
             internal int DispatchWidth;
@@ -480,7 +481,7 @@ namespace Illusion.Rendering
                 passData.ProjectionMatrix = projection;
                 passData.WorldToClip = viewToClip * worldToView;
                 passData.SubsurfaceRayBias = _rendererData.ScaleWorldDistance(0.001f);
-                passData.Frame = PathTracingFrame.Index;
+                frameData.Get<RayTracedGISceneBuildPass.Request>().World = world;
                 passData.Width = width;
                 passData.Height = height;
                 passData.DispatchWidth = dispatchWidth;
@@ -531,8 +532,8 @@ namespace Illusion.Rendering
                 builder.SetRenderFunc(static (TracePassData data, UnsafeGraphContext graphContext) =>
                 {
                     var cmd = CommandBufferHelpers.GetNativeCommandBuffer(graphContext.cmd);
-                    data.Scene.Prepare(cmd, data.World, data.LightBaker, data.Exposure, data.Camera.transform.position,
-                        data.WorldToClip, data.Width, data.Height, data.Frame, false);
+                    data.Scene.PrepareLighting(cmd, data.World, data.LightBaker, data.Exposure, data.Camera.transform.position,
+                        data.WorldToClip, data.Width, data.Height, false);
                     data.World.CopyDeformedVertices(cmd);
                     cmd.SetViewProjectionMatrices(data.ViewMatrix, data.ProjectionMatrix);
 

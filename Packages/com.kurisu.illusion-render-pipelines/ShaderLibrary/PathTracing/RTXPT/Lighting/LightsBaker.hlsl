@@ -55,6 +55,7 @@ RWByteAddressBuffer                         u_scratchBuffer;
 RWStructuredBuffer<uint>                              u_scratchList;
 
 RWStructuredBuffer<float>                             u_lightWeights;
+// @IllusionRP: For temporal feedback the CPU initializes both remap tables, including invalid entries.
 RWStructuredBuffer<uint>                              u_historyRemapCurrentToPast;
 RWStructuredBuffer<uint>                              u_historyRemapPastToCurrent;
 RWStructuredBuffer<uint>                              u_perLightProxyCounters;
@@ -90,15 +91,6 @@ void DebugDrawLightEnvironmentQuad(const PolymorphicLightInfoFull lightInfo, flo
 void DebugDrawLight(const PolymorphicLightInfoFull lightInfo, float alpha, float3 colMul = float3(1,1,1), float3 colAdd = float3(0,0,0));
 #endif
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-[numthreads(LLB_NUM_COMPUTE_THREADS, 1, 1)]
-void ResetPastToCurrentHistory( uint lightIndex : SV_DispatchThreadID )
-{
-    uint totalCount = max(g_controlInfo.HistoricTotalLightCount, g_controlInfo.TotalLightCount);
-    if( lightIndex >= totalCount )
-        return;
-    u_historyRemapPastToCurrent[lightIndex] = RTXPT_INVALID_LIGHT_INDEX;
-}
 
 float DistanceFromFrustum( float3 position )
 {
@@ -830,42 +822,53 @@ void ComputeProxyBaselineOffsets( uint groupThreadID : SV_GroupThreadId )
 }
 #endif
 
-[numthreads(LLB_NUM_COMPUTE_THREADS, 1, 1)]
-void CreateProxyJobs( uint dispatchThreadID : SV_DispatchThreadID, uint groupThreadID : SV_GroupThreadId )
+void StoreProxyJob(uint taskIndex, uint lightIndex, uint baseIndex, uint count, uint i)
 {
-    const uint lightIndex = dispatchThreadID;
-    const uint lightCount = g_controlInfo.TotalLightCount;
-    if( lightIndex >= lightCount )
+    SamplingProxyBuildProcTask task;
+    task.LightIndex = lightIndex;
+    task.ProxyIndexBase = baseIndex;
+    task.FillProxyIndexFrom = baseIndex + i * LLB_MAX_PROXIES_PER_TASK;
+    task.FillProxyIndexTo = baseIndex + min((i + 1) * LLB_MAX_PROXIES_PER_TASK, count);
+    u_scratchBuffer.Store<SamplingProxyBuildProcTask>(taskIndex * sizeof(SamplingProxyBuildProcTask), task);
+}
+
+[numthreads(LLB_NUM_COMPUTE_THREADS, 1, 1)]
+void CreateProxyJobs(uint lightIndex : SV_DispatchThreadID)
+{
+    // @IllusionRP: a single bright light can own thousands of jobs. Keep the last wave full to share those writes.
+    uint count = 0;
+    if (lightIndex < g_controlInfo.TotalLightCount)
+        count = u_perLightProxyCounters[lightIndex];
+    uint tasks = (count + LLB_MAX_PROXIES_PER_TASK - 1) / LLB_MAX_PROXIES_PER_TASK;
+    if (!WaveActiveAnyTrue(tasks != 0))
         return;
 
-    uint storageBaseIndex = u_scratchList[lightIndex] + u_lightSamplingProxies[lightIndex/LLB_NUM_COMPUTE_THREADS];
-
-     // if( lightIndex > 100 && lightIndex < 150 )
-     //     DebugPrint( "N {0}, {1}, {2}, -- {3}", lightIndex, storageBaseIndex, u_lightSamplingProxies[lightIndex/LLB_NUM_COMPUTE_THREADS], u_perLightProxyCounters[lightIndex] );
-
-    uint lightSamplingProxies = u_perLightProxyCounters[lightIndex];
-
-    uint tasksRequired = (lightSamplingProxies + LLB_MAX_PROXIES_PER_TASK - 1) / LLB_MAX_PROXIES_PER_TASK;
-    uint taskBaseIndex;
-    InterlockedAdd( u_controlBuffer[0].ProxyBuildTaskCount, tasksRequired, taskBaseIndex );
-
-    uint localTotal = 0;
-    for( int i = 0; i < tasksRequired; i++ )
+    uint baseIndex = 0;
+    uint taskBase = 0;
+    if (tasks != 0)
     {
-        SamplingProxyBuildProcTask task;
-        task.LightIndex = lightIndex;
-        task.ProxyIndexBase = storageBaseIndex;
-
-        task.FillProxyIndexFrom = storageBaseIndex + i * LLB_MAX_PROXIES_PER_TASK;
-        task.FillProxyIndexTo   = storageBaseIndex + min( (i+1) * LLB_MAX_PROXIES_PER_TASK, lightSamplingProxies );
-        u_scratchBuffer.Store<SamplingProxyBuildProcTask>( (taskBaseIndex+i) * sizeof(SamplingProxyBuildProcTask), task );
-
-        localTotal += task.FillProxyIndexTo - task.FillProxyIndexFrom;
+        baseIndex = u_scratchList[lightIndex] + u_lightSamplingProxies[lightIndex / LLB_NUM_COMPUTE_THREADS];
+        InterlockedAdd(u_controlBuffer[0].ProxyBuildTaskCount, tasks, taskBase);
     }
-#if LLB_ENABLE_VALIDATION
-    if( localTotal != lightSamplingProxies )
-        DebugPrint( "Danger, danger danger {0} != {1}", localTotal, lightSamplingProxies );
-#endif
+
+    uint lane = WaveGetLaneIndex();
+    uint width = WaveGetLaneCount();
+    while (WaveActiveAnyTrue(tasks >= width))
+    {
+        uint owner = WaveActiveMin(tasks >= width ? lane : ~0u);
+        uint light = WaveReadLaneAt(lightIndex, owner);
+        uint start = WaveReadLaneAt(baseIndex, owner);
+        uint offset = WaveReadLaneAt(taskBase, owner);
+        uint n = WaveReadLaneAt(tasks, owner);
+        uint proxies = WaveReadLaneAt(count, owner);
+        for (uint i = lane; i < n; i += width)
+            StoreProxyJob(offset + i, light, start, proxies, i);
+        if (lane == owner)
+            tasks = 0;
+    }
+
+    for (uint i = 0; i < tasks; ++i)
+        StoreProxyJob(taskBase + i, lightIndex, baseIndex, count, i);
 }
 
 [numthreads(LLB_NUM_COMPUTE_THREADS, 1, 1)]

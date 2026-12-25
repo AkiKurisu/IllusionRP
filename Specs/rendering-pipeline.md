@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.4.5 |
 | Status | Living |
-| Date | 2026-12-24 |
+| Date | 2026-12-25 |
 | Related Specs | [Render Resources](render-resources.md), [Materials and Shaders](materials-and-shaders.md) |
 
 IllusionRP extends URP's Universal Renderer through a renderer feature rather than owning a separate raster pipeline. Forward and Forward+ are the supported material paths. URP retains its standard stages; IllusionRP inserts feature work and publishes the state its materials consume.
@@ -46,6 +46,7 @@ Global names form a shader interface but neither own resources nor establish gra
 | Boundary | IllusionRP work in dependency order |
 |---|---|
 | Camera setup | Camera state, exposure inputs, global capabilities, lookup publication and wet reset. |
+| Before shadows | RTGI requests the [ray tracing scene](ray-tracing-scene.md) build on the graphics queue. |
 | Before/at depth prepass | Tonemapping setup, then Forward GBuffer for supported paths. |
 | After prepass | Preserve opaque depth; depth pyramid; wet surface updates; transparent post-depth; AO; opaque SSR; per-object shadows, area lights and contact shadows; contact denoise and PRT; SSGI, or ray traced global illumination in its place. |
 | Before opaques | SSR publication, screen-space shadow production/filtering and split subsurface lighting. |
@@ -91,6 +92,8 @@ Unity owns the input and output textures. In Unity's simulated single-threaded m
 Runtime configuration is shared across renderers but is not serialized authoring state. Applications may drive it directly or through the optional console integration. Feature controls and debug views are distinct: one gates rendering work, the other visualizes results.
 
 Debug rendering and panels are limited to Editor/development builds. Panels exist while renderer features are alive and reset consistently.
+
+The timings panel measures the render markers used by the passes themselves. A CPU or GPU sample makes a pass active, even if the displayed duration rounds to zero. The sum of tracked GPU durations is distinct from the full render graph duration. Recording stops when the panel becomes inactive, and panel disposal releases its recorders.
 
 ## Lifecycle
 

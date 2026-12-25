@@ -72,6 +72,7 @@ Shader "Universal Render Pipeline/Gradient Skybox"
             "RenderPipeline" = "UniversalPipeline"
             "RenderType" = "Background"
             "Queue" = "Background"
+            "PathTracingSky" = "Gradient"
         }
         
         Pass

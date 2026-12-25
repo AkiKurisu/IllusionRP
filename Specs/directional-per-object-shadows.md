@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.4.4 |
 | Status | Living |
-| Date | 2026-11-14 |
+| Date | 2026-12-25 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Transparency](transparency.md), [World Scale](world-scale.md) |
 
 Per-object shadows add a camera-local quality layer for registered casters on top of URP shadowing. One directional source owns the layer; screen-space production and material sampling preserve that source's identity.
@@ -56,6 +56,8 @@ The exclusion affects only shadow participation for that camera, not illuminatio
 Screen-space production uses opaque depth. Main-light visibility combines standard shadows, main-mode per-object shadows and contact shadows. Separate-source per-object visibility remains independently identifiable.
 
 Contact shadows always follow the main light. Temporal/spatial filtering and PCSS operate in the producer, so opaque materials do not filter the atlas again. Source identity/direction, main direction and allocation changes invalidate incompatible history.
+
+Contact shadow filtering may skip a region only when its entire input footprint, including neighboring samples within the filter radius, has zero occlusion. Both filtering directions preserve shadow contributions across region boundaries.
 
 ## Material consumption
 

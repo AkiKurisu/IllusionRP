@@ -658,6 +658,7 @@ namespace Illusion.Rendering
 
             if (useRayTracedGlobalIllumination)
             {
+                renderer.EnqueuePass(_rayTracedGlobalIlluminationPass.SceneBuild);
                 renderer.EnqueuePass(_rayTracedGlobalIlluminationPass);
             }
 

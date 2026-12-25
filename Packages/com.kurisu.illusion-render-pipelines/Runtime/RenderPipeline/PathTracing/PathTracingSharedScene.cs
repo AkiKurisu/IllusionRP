@@ -43,7 +43,6 @@ namespace Illusion.Rendering.PathTracing
         {
             public static readonly ProfilingSampler Environment = new("Path Tracing Environment");
             public static readonly ProfilingSampler Lights = new("Path Tracing Lights");
-            public static readonly ProfilingSampler Scene = new("Path Tracing Acceleration Structure");
         }
 
         public PathTracingSharedScene(IllusionRenderPipelineResources resources)
@@ -87,8 +86,8 @@ namespace Illusion.Rendering.PathTracing
         /// <summary>
         /// The environment may change the view and projection matrices; callers restore their own.
         /// </summary>
-        public void Prepare(CommandBuffer cmd, PathTracingWorld world, PathTracingLightBaker lightBaker, RenderTargetIdentifier exposureTexture,
-            Vector3 cameraPosition, Matrix4x4 worldToClip, int width, int height, int frame, bool temporalFeedback)
+        public void PrepareLighting(CommandBuffer cmd, PathTracingWorld world, PathTracingLightBaker lightBaker, RenderTargetIdentifier exposureTexture,
+            Vector3 cameraPosition, Matrix4x4 worldToClip, int width, int height, bool temporalFeedback)
         {
             using (new ProfilingScope(cmd, Samplers.Environment))
                 Environment.Update(cmd, Lights, exposureTexture);
@@ -98,8 +97,6 @@ namespace Illusion.Rendering.PathTracing
                 lightBaker.UpdateBegin(cmd, Lights, Environment, world.Emissive, cameraPosition, worldToClip, width, height, temporalFeedback);
                 LightTables.Upload(cmd, Lights);
             }
-            using (new ProfilingScope(cmd, Samplers.Scene))
-                world.Build(cmd, frame);
         }
 
         /// <summary>

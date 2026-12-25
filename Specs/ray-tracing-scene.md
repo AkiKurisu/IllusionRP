@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.4.6 |
 | Status | Living |
-| Date | 2026-12-20 |
+| Date | 2026-12-25 |
 | Related Specs | [Path Tracing](path-tracing.md), [Inline Ray Tracing](inline-ray-tracing.md), [Ray Traced Global Illumination](ray-traced-global-illumination.md), [Area Lights](area-lights.md), [Render Resources](render-resources.md), [Shader Variant Stripping](shader-variant-stripping.md) |
 
 The ray tracing scene is the acceleration structure scene that [path tracing](path-tracing.md) and [ray traced global illumination](ray-traced-global-illumination.md) trace. Both consumers see the same instances, coverage, materials, lights and lighting environment, so RTGI traces the scene that path tracing renders.
@@ -21,9 +21,15 @@ The Path Tracing Volume's participation layers and directional light angular siz
 
 ## Update
 
-- **Once per frame.** Each participation configuration is built at most once per frame, by whichever consumer requests it first. Its LOD selection follows that first camera.
+- **Once per rendering context.** Each participation configuration is built at most once per rendering context, by whichever consumer requests it first. Its LOD selection follows that first camera. Separate contexts, such as an offscreen render and a display render, can each update the scene in the same game frame.
 - **Before raster culling.** A raster camera that consumes the scene requests it before URP culls the camera, because adding skinned renderers to the acceleration structure after the camera's shadow casters are culled invalidates that culling. Path tracing cameras cull no raster shadow casters and request it while the render graph records.
-- **GPU build.** The scene's GPU build is declared as the first work of the first consumer in the frame, so every later consumer reads a complete scene.
+- **GPU build.** RTGI schedules the acceleration structure on the graphics queue before raster shadows. Only a camera that records a trace requests the build. Path tracing builds at trace time. Lighting preparation and deformed vertex copies stay with the trace.
+
+## Lighting updates
+
+The lighting environment follows the sky material and ambient source. The cubemap and gradient skies are independent of the sun, but edits to the cubemap contents, tint, exposure or orientation must reach the next trace. Procedural and untagged skies also follow changes to the sun. Directional lights still update independently of the sky.
+
+RTGI light selection belongs to each camera. It may reuse an unchanged environment across views, but must account for the current punctual lights and their position relative to the camera frustum. Emissive triangles and rectangle proxies use current geometry and radiance. Path tracing updates its light history and feedback independently.
 
 ## Scene identity
 
