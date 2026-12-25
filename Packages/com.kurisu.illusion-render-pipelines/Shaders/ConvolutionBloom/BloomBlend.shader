@@ -13,7 +13,7 @@ Shader "Hidden/ConvolutionBloom/Blend"
         Cull Off
         ZWrite Off
         ZTest Always
-        Blend SrcAlpha One
+        Blend SrcAlpha One, Zero One
 
         Pass
         {
