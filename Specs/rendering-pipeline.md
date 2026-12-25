@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.5 |
+| Version | 1.4.7 |
 | Status | Living |
-| Date | 2026-12-25 |
+| Date | 2026-12-26 |
 | Related Specs | [Render Resources](render-resources.md), [Materials and Shaders](materials-and-shaders.md) |
 
 IllusionRP extends URP's Universal Renderer through a renderer feature rather than owning a separate raster pipeline. Forward and Forward+ are the supported material paths. URP retains its standard stages; IllusionRP inserts feature work and publishes the state its materials consume.
@@ -77,7 +77,7 @@ Pass instances may be shared between cameras; temporal contents must not be. Eve
 
 ## DLSS Super Resolution
 
-When enabled, IllusionRP registers its own temporal upscaler separately from URP's built-in DLSS. URP owns the options, camera jitter and resolution selection. Quality presets request a fixed input resolution, with DLAA at native size. Custom scaling leaves the input size to the pipeline. URP owns the lifetime of each camera's upscaler context. Each eye has its own history, reset when the resolution, mode or preset changes or the camera requests a reset.
+When enabled, IllusionRP registers its own temporal upscaler separately from URP's built-in DLSS. URP owns the options, camera jitter and resolution selection. Quality presets request a fixed input resolution, with DLAA at native size. Custom scaling leaves the input size to the pipeline. Runtime configuration can turn the upscaler off or replace the quality mode without modifying the pipeline asset, and cannot enable an upscaler the asset does not select. While it is off, the next supported upscaler in the asset's priority list applies, or the pipeline render scale when there is none. The performance modes default to a network preset that honours the supplied exposure. URP owns the lifetime of each camera's upscaler context. Each eye has its own history, reset when the resolution, mode or preset changes or the camera requests a reset.
 
 ## DLSS Neural Rendering
 

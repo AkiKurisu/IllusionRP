@@ -122,6 +122,8 @@ namespace Illusion.Rendering
                 Toggle("Sun Shafts", "Screen space sun shafts.",
                     c => c.EnableSunShafts, (c, v) => c.EnableSunShafts = v));
             yield return Section("Neural Rendering and Path Tracing",
+                Toggle("DLSS Super Resolution", "DLSS upscaling when the pipeline asset selects it.",
+                    c => c.EnableDLSSSuperResolution, (c, v) => c.EnableDLSSSuperResolution = v),
                 Toggle("DLSS Neural Rendering", "The optional full-resolution DLSS Neural Rendering pass.",
                     c => c.EnableDLSSNeuralRendering, (c, v) => c.EnableDLSSNeuralRendering = v),
                 Toggle("Path Tracing", "Path tracing for cameras with an active Path Tracing Volume.",

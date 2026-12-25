@@ -99,6 +99,18 @@ namespace Illusion.Rendering
         [ConfigVariable("r.pathtracing")]
         public bool EnablePathTracing { get; set; } = true;
 
+        /// <summary>
+        /// Whether enable DLSS Super Resolution when the pipeline asset selects it.
+        /// </summary>
+        [ConfigVariable("r.dlss")]
+        public bool EnableDLSSSuperResolution { get; set; } = true;
+
+        /// <summary>
+        /// DLSS quality override: 0 DLAA, 2 Quality, 3 Balanced, 4 Performance, 5 Ultra Performance. -1 uses the pipeline asset.
+        /// </summary>
+        [ConfigVariable("r.dlss.quality")]
+        public int DLSSQuality { get; set; } = -1;
+
         /// <summary>Global capability switch for Experimental DLSS 5 NR.</summary>
         [ConfigVariable("r.dlssnr")]
         public bool EnableDLSSNeuralRendering { get; set; } = true;

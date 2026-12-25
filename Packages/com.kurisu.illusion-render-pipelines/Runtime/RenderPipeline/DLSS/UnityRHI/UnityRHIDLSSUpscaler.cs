@@ -12,7 +12,7 @@ namespace Illusion.Rendering.UnityRHI
 {
     public sealed class UnityRHIDLSSUpscaler : AbstractUpscaler, IDisposable
     {
-        public const string UpscalerId = "illusion.dlss";
+        public const string UpscalerId = DLSSSuperResolution.UpscalerId;
         public const string UpscalerName = "NVIDIA DLSS";
 
         private static readonly int InputColorId = UnityEngine.Shader.PropertyToID("_DlssInputColor");
@@ -136,15 +136,16 @@ namespace Illusion.Rendering.UnityRHI
         {
             if (!CanRun || options is not DLSSUpscalerOptions dlss)
                 return UpscalerResolutionInfo.Fixed(displayResolution);
-            if (dlss.resolutionMode == UpscalerResolutionMode.CustomScaling)
+            if (dlss.UsesCustomScaling)
                 return base.GetResolutionInfo(displayResolution, options);
-            if (dlss.qualityMode == DLSSQualityMode.Native)
+            var qualityMode = dlss.ActiveQualityMode;
+            if (qualityMode == DLSSQualityMode.Native)
                 return UpscalerResolutionInfo.Fixed(displayResolution);
 
             if (!RhiCore.QueryDlssOptimalSettings(displayResolution.x, displayResolution.y,
-                    (UpscalerMode)dlss.qualityMode, out int width, out int height))
+                    (UpscalerMode)qualityMode, out int width, out int height))
             {
-                float scale = DLSSUpscalerOptions.GetFixedRenderScale(dlss.qualityMode);
+                float scale = DLSSUpscalerOptions.GetFixedRenderScale(qualityMode);
                 width = Mathf.Max(1, Mathf.RoundToInt(displayResolution.x * scale));
                 height = Mathf.Max(1, Mathf.RoundToInt(displayResolution.y * scale));
             }
@@ -328,10 +329,10 @@ namespace Illusion.Rendering.UnityRHI
             {
                 passData.Upscaler = this;
                 passData.Context = context;
-                var mode = options.resolutionMode == UpscalerResolutionMode.CustomScaling && options.qualityMode == DLSSQualityMode.Native
-                    ? UpscalerMode.QUALITY : (UpscalerMode)options.qualityMode;
+                var mode = options.UsesCustomScaling && options.qualityMode == DLSSQualityMode.Native
+                    ? UpscalerMode.QUALITY : (UpscalerMode)options.ActiveQualityMode;
                 passData.Parameters = context.BeginFrame(io.frameIndex, io.subpixelJitter,
-                    motionScaleX, motionScaleY, mode, (DlssPreset)options.preset, io.resetHistory);
+                    motionScaleX, motionScaleY, mode, (DlssPreset)options.ActivePreset, io.resetHistory);
                 builder.UseTexture(color, AccessFlags.Read);
                 builder.UseTexture(depth, AccessFlags.Read);
                 builder.UseTexture(motion, AccessFlags.Read);

@@ -221,6 +221,28 @@ namespace UnityEngine.Rendering.Universal
             return null;
         }
 
+        internal static Upscaling GetUpscaling() => UniversalRenderPipeline.upscaling;
+
+        internal static bool SelectsUpscaler(UniversalRenderPipelineAsset asset, string upscalerId)
+        {
+            var upscaling = UniversalRenderPipeline.upscaling;
+            if (upscaling == null || asset.scalingMode != ScalingMode.Upscaling) return false;
+            var priority = asset.upscalerPriority;
+            for (int i = 0; i < priority.Count; i++)
+            {
+                if (upscaling.GetIUpscalerById(priority[i].upscalerId) is { isSupportedOnDevice: true })
+                    return priority[i].upscalerId == upscalerId;
+            }
+
+            return false;
+        }
+
+        internal static void SelectFallbackUpscaler(UniversalRenderPipelineAsset asset, string excludedUpscalerId)
+        {
+            UniversalRenderPipeline.upscaling.SetActiveUpscalerToFirstSupported(
+                System.Array.FindAll(asset.GetUpscalerPriorityIds(), id => id != excludedUpscalerId));
+        }
+
         internal static void ConfigureOffscreenCapture(in CameraData data)
         {
             var camera = data.universalCameraData;

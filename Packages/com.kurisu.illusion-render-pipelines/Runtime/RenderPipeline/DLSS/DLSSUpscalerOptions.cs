@@ -35,6 +35,20 @@ namespace Illusion.Rendering
         [HideInInspector]
         public Vector2 motionVectorScale = Vector2.one;
 
+        private static int QualityOverride => IllusionRuntimeRenderingConfig.Get().DLSSQuality;
+
+        private static bool IsQualityOverridden => QualityOverride is 0 or >= 2 and <= 5;
+
+        internal DLSSQualityMode ActiveQualityMode => IsQualityOverridden ? (DLSSQualityMode)QualityOverride : qualityMode;
+
+        internal bool UsesCustomScaling => resolutionMode == UpscalerResolutionMode.CustomScaling && !IsQualityOverridden;
+
+        // The default presets of the performance modes ignore exposure, which causes banding on near-black backgrounds.
+        internal DLSSPreset ActivePreset => preset == DLSSPreset.Default
+            && ActiveQualityMode is DLSSQualityMode.Performance or DLSSQualityMode.UltraPerformance
+                ? DLSSPreset.PresetK
+                : preset;
+
         public static float GetFixedRenderScale(DLSSQualityMode mode)
         {
             if (mode == DLSSQualityMode.Native)
