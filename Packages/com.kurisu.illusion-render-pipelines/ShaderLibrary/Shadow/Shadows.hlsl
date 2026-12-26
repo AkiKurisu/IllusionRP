@@ -4,6 +4,12 @@
 #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/Shadow/ShadowKeywords.hlsl"
 #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/Shadow/PerObjectShadow.hlsl"
 
+// URP defines these even for materials that do not receive shadows.
+#if defined(_RECEIVE_SHADOWS_OFF)
+    #undef MAIN_LIGHT_CALCULATE_SHADOWS
+    #undef ADDITIONAL_LIGHT_CALCULATE_SHADOWS
+#endif
+
 // Override URP GetShadowCoord.
 #define GetShadowCoord IllusionGetShadowCoord
 
