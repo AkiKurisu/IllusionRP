@@ -45,6 +45,7 @@ namespace Illusion.Rendering.PathTracing
 
         private static class Samplers
         {
+            public static readonly ProfilingSampler Scene = new("Path Tracing Acceleration Structure");
             public static readonly ProfilingSampler LightFeedback = new("Path Tracing Light Feedback");
             public static readonly ProfilingSampler StablePlanes = new("Path Tracing Stable Planes");
             public static readonly ProfilingSampler Paths = new("Path Tracing Paths");

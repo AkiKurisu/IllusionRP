@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.6 |
+| Version | 1.5.0 |
 | Status | Living |
-| Date | 2026-12-20 |
+| Date | 2026-12-23 |
 | Related Specs | [Materials and Shaders](materials-and-shaders.md), [Rendering Pipeline](rendering-pipeline.md), [Path Tracing](path-tracing.md), [Ray Traced Global Illumination](ray-traced-global-illumination.md), [Area Lights](area-lights.md) |
 
 Stripping removes only states that the complete build target cannot reach. Renderer capabilities and content usage are separate inputs; neither the currently open scene nor one changed asset represents the whole build.
@@ -25,11 +25,11 @@ Strip Unused Variants controls capability-based removal. Turning it off preserve
 
 Each target renderer contributes its requirements, including Deferred and 2D requirements even without IllusionRP. IllusionRP capability comes from active serialized feature settings, not current runtime toggles or Volume values.
 
-A variant may be removed only if every target renderer can do without it. Missing or inconsistent renderer data prevents capability stripping. Shared features whose producer is outside IllusionRP remain unknown rather than being assumed disabled; this applies to screen-space occlusion on renderers without an active Illusion feature.
+A variant may be removed only if every target renderer can do without it. Missing or inconsistent renderer data prevents capability stripping. Shared features whose producer is outside IllusionRP remain unknown rather than being assumed disabled. Both screen-space occlusion states remain reachable on renderers without an active Illusion feature or with active URP ambient occlusion, whose Volume can change when occlusion is applied.
 
 Derived prefilters are a target-specific cache, not authoring intent. They are updated before Unity enumerates variants.
 
-IllusionRP and URP have independent SSR keywords. Only IllusionRP's SSR and ray traced global illumination capabilities determine its SSR variants. Ray traced global illumination also makes the SSGI enabled state reachable on its renderer.
+IllusionRP and URP have independent SSR keywords. URP controls its own SSR and depth-normal smoothness variants. Only IllusionRP's SSR and ray traced global illumination capabilities determine its SSR variants. Ray traced global illumination also makes the SSGI enabled state reachable on its renderer.
 
 ## Keyword prefiltering
 

@@ -29,8 +29,6 @@ namespace Illusion.Rendering.PRTGI
         [Range(0.005f, 1.0f), SerializeField, HideInInspector]
         internal float shadowCacheDebugSurfelSize = 0.05f;
         
-        [SerializeField, HideInInspector] 
-
         private PRTProbeDebugData[] _probeDebugData;
         
         // Debug visualization settings

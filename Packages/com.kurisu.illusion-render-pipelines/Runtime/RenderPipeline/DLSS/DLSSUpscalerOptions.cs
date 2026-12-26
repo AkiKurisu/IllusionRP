@@ -26,16 +26,8 @@ namespace Illusion.Rendering
     [Serializable]
     public sealed class DLSSUpscalerOptions : UpscalerOptions
     {
-        internal delegate bool OptimalSettingsResolver(int outputWidth, int outputHeight,
-            DLSSQualityMode mode, out int renderWidth, out int renderHeight);
-
-        internal static OptimalSettingsResolver OptimalSettingsQuery;
-
         [Tooltip("DLSS performance and quality mode. Native runs DLAA at full internal resolution.")]
         public DLSSQualityMode qualityMode = DLSSQualityMode.Quality;
-
-        [Tooltip("When enabled, Quality Mode drives the internal resolution and URP Render Scale. When disabled, Render Scale drives the DLSS input size.")]
-        public bool fixedResolutionMode = true;
 
         [Tooltip("NGX network preset hint for the active quality mode.")]
         public DLSSPreset preset = DLSSPreset.Default;
@@ -43,18 +35,24 @@ namespace Illusion.Rendering
         [HideInInspector]
         public Vector2 motionVectorScale = Vector2.one;
 
+        private static int QualityOverride => IllusionRuntimeRenderingConfig.Get().DLSSQuality;
+
+        private static bool IsQualityOverridden => QualityOverride is 0 or >= 2 and <= 5;
+
+        internal DLSSQualityMode ActiveQualityMode => IsQualityOverridden ? (DLSSQualityMode)QualityOverride : qualityMode;
+
+        internal bool UsesCustomScaling => resolutionMode == UpscalerResolutionMode.CustomScaling && !IsQualityOverridden;
+
+        // The default presets of the performance modes ignore exposure, which causes banding on near-black backgrounds.
+        internal DLSSPreset ActivePreset => preset == DLSSPreset.Default
+            && ActiveQualityMode is DLSSQualityMode.Performance or DLSSQualityMode.UltraPerformance
+                ? DLSSPreset.PresetK
+                : preset;
+
         public static float GetFixedRenderScale(DLSSQualityMode mode)
         {
             if (mode == DLSSQualityMode.Native)
                 return 1.0f;
-
-            const int referenceWidth = 1920;
-            const int referenceHeight = 1080;
-            if (OptimalSettingsQuery != null &&
-                OptimalSettingsQuery(referenceWidth, referenceHeight, mode, out int renderWidth, out _))
-            {
-                return Mathf.Clamp((float)renderWidth / referenceWidth, 0.1f, 1.0f);
-            }
 
             return mode switch
             {

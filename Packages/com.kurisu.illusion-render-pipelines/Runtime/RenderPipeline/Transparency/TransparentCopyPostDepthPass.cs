@@ -23,7 +23,7 @@ namespace Illusion.Rendering
             }
             profilingSampler = new ProfilingSampler("CopyPostDepth");
             renderPassEvent = IllusionRenderPassEvent.TransparentCopyPostDepthPass;
-            _copyDepthPass = new CopyDepthPass(renderPassEvent, copyDephPS, false, false, RenderingUtils.MultisampleDepthResolveSupported())
+            _copyDepthPass = new CopyDepthPass(renderPassEvent, copyDephPS)
             {
                 profilingSampler = profilingSampler
             };
@@ -37,13 +37,12 @@ namespace Illusion.Rendering
             TextureHandle source = resource.cameraDepthTexture;
             TextureHandle destination = resource.activeDepthTexture;
 
-            _copyDepthPass.CopyToDepth = true;
             _copyDepthPass.Render(renderGraph, destination, source, resource, cameraData, bindAsCameraDepth: false, passName: "Copy Post Depth");
         }
 
         public void Dispose()
         {
-            // pass
+            _copyDepthPass.Dispose();
         }
     }
 }

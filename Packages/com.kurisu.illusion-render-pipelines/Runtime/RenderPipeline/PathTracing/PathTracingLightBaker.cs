@@ -73,6 +73,10 @@ namespace Illusion.Rendering.PathTracing
 
         private int _lastFrame = -1;
 
+        private int _environmentVersion;
+
+        private Hash128? _globalLightHash;
+
         public PathTracingLightBaker(PathTracingLightBakerKernels kernels)
         {
             _kernels = kernels;
@@ -103,6 +107,19 @@ namespace Illusion.Rendering.PathTracing
             if (analyticCount + _triangleCount > Config.MaxLights - Config.EnvQuadTotalNodeCount)
                 throw new InvalidOperationException("Path tracing light count exceeds the light buffer capacity.");
             uint totalLightCount = (uint)(Config.EnvQuadTotalNodeCount + analyticCount + _triangleCount);
+
+            // @IllusionRP: RTGI has no local feedback. Emissive vertices can move without changing the light list.
+            bool updateEnvironment = temporalFeedback || _environmentVersion != environment.Version || !_envLightLookupMap.IsCreated();
+            Hash128? globalLightHash = null;
+            if (!temporalFeedback && _triangleCount == 0)
+            {
+                var hash = Hash128.Compute(lights.Lights);
+                hash.Append(lights.LightsEx);
+                if (analyticCount > 0) hash.Append(ref worldToClip);
+                if (!resetFeedback && !updateEnvironment && _globalLightHash == hash)
+                    return;
+                globalLightHash = hash;
+            }
 
             ref var control = ref _control[0];
             control = default;
@@ -151,7 +168,7 @@ namespace Illusion.Rendering.PathTracing
             baker.HistoricWeightsBufferOffset = _ping ? (uint)Config.WeightsCountHalf : 0u;
             SetFrustumPlanes(ref baker, worldToClip);
 
-            int pastToCurrentCount = FillUploadData(lights, analyticCount, emissive.Generation);
+            int pastToCurrentCount = temporalFeedback ? FillUploadData(lights, analyticCount, emissive.Generation) : 0;
             _historicTotalLightCount = totalLightCount;
             _previousAnalyticCount = analyticCount;
             _previousTriangleCount = _triangleCount;
@@ -159,7 +176,9 @@ namespace Illusion.Rendering.PathTracing
             _previousFeedbackAvailable = feedbackAvailable;
 
             cmd.SetBufferData(_controlBuffer, _control);
-            DispatchUpdateBegin(cmd, environment, emissive, analyticCount, totalLightCount, pastToCurrentCount, feedbackAvailable, width, height);
+            DispatchUpdateBegin(cmd, environment, emissive, lights, pastToCurrentCount, updateEnvironment);
+            _environmentVersion = environment.Version;
+            _globalLightHash = globalLightHash;
         }
 
         public void UpdateEnd(CommandBuffer cmd, RenderTargetIdentifier depth, RenderTargetIdentifier motionVectors, int width, int height)

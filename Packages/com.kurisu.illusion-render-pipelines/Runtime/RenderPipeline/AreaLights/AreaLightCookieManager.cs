@@ -224,11 +224,7 @@ namespace Illusion.Rendering.AreaLights
             {
                 Texture filteredAreaLight = FilterAreaLightTexture(cmd, cookie, cookie.width, cookie.height);
                 Vector4 sourceScaleOffset = new Vector4((cookie.width - 0.5f) / (float)atlasTexture.rt.width, (cookie.height - 0.5f) / (float)atlasTexture.rt.height, 0, 0);
-#if ILLUSION_CORE_17_4_OR_NEWER
                 var cookieId = m_CookieAtlas.GetTextureIdentifier(cookie);
-#else
-                var cookieId = m_CookieAtlas.GetTextureID(cookie);
-#endif
                 m_CookieAtlas.BlitTexture(cmd, scaleBias, filteredAreaLight, sourceScaleOffset, true, cookieId);
             }
 

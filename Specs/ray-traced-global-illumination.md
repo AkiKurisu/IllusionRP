@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.4 |
+| Version | 1.5.0 |
 | Status | Living |
-| Date | 2026-10-24 |
+| Date | 2026-12-25 |
 | Related Specs | [Ray Tracing Scene](ray-tracing-scene.md), [Inline Ray Tracing](inline-ray-tracing.md), [Path Tracing](path-tracing.md), [Rendering Pipeline](rendering-pipeline.md), [Render Resources](render-resources.md), [Materials and Shaders](materials-and-shaders.md), [Shader Variant Stripping](shader-variant-stripping.md) |
 
 Ray traced global illumination (RTGI) adds indirect diffuse and indirect specular lighting to raster cameras. The raster opaque prepass provides the receiving surface; rays from it are traced through the same [ray tracing scene](ray-tracing-scene.md), materials and lights as [path tracing](path-tracing.md); ReSTIR GI reuses the resulting samples across neighboring pixels and frames; NRD denoises them; and the Forward materials consume the result through the existing indirect lighting seams. Raster direct lighting, shadows, material response and subsurface scattering are unchanged.
@@ -70,6 +70,8 @@ flowchart TD
 - **Material.** A secondary hit evaluates its material inputs through its `PathTracing` entry point. Skin, Hair and Fabric are then reduced to a standard Lit surface: diffuse color, specular color, perceptual roughness, shading normal and emission. Skin loses subsurface scattering and its second specular lobe, Hair its strand lobes and dual scattering, and Fabric its sheen, anisotropy and transmission. In Performance mode Lit is reduced the same way: it keeps its coat and loses transmission, and every specular lobe, the coat included, is clamped to a high minimum perceptual roughness. In Quality mode Lit keeps its own model, including coat and transmission. Path tracing keeps the full material model.
 - **Ray kind.** GI rays are scattered rays, not camera chains: Unlit surfaces contribute only their baked emission, and multiply overlays and camera-only backdrops are passed through.
 - **Lighting.** The secondary vertex is lit with the [path tracing lighting contract](path-tracing.md#lighting-and-path-integration): next-event estimation over the shared light set (directional, point, spot and rectangle lights, emissive geometry and the environment), physical attenuation, no range cutoff or cookies, and rendering layer semantics evaluated for the secondary renderer. In Performance mode light sampling alone lights the secondary surface, which scatters no ray. In Quality mode, every vertex that the cache does not resolve also scatters a ray, as a path tracing vertex does, and combines light sampling by MIS with the emission that ray reaches. Light sampling is always on, whatever the Path Tracing Volume selects.
+- **Light selection.** Both modes and the radiance cache update sample the global light distribution, with directional lights sampled separately. Their selection probabilities and MIS weights are independent of the screen-space light feedback maintained by path tracing.
+- **Directional visibility.** In Performance mode a sampled direction below the opaque surface's geometric horizon contributes zero without a shadow ray. The sample is not replaced, so the selection probabilities and subsequent random sequence are unchanged.
 - **Raster lights.** A GI ray from the receiver that reaches the emitter of a light that raster evaluates directly, such as a rectangle light proxy or a directional light's disc, adds no radiance. Those lights reach the receiver only through secondary surfaces. Emissive geometry and the lighting environment are not raster lights and contribute when reached.
 - **Environment.** Rays that leave the scene see the lighting environment, never the camera background.
 - **Estimate controls.** The luminance of each initial sample's radiance is clamped before resampling, so that rare caustic paths, such as a glossy surface reflecting the sun toward a diffuse receiver, do not spread through reuse. The limit is configurable and relative to the current exposure. Disabling the clamp keeps the estimate unbiased.

@@ -540,7 +540,6 @@ namespace Illusion.Rendering.Shadows
 
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
-            var resource = frameData.Get<UniversalResourceData>();
             var cameraData = frameData.Get<UniversalCameraData>();
             if (_allocationCount <= 0)
             {
@@ -601,9 +600,7 @@ namespace Illusion.Rendering.Shadows
                 });
             }
             
-            // The camera need to be setup again after the shadows since those passes override some settings
-            UniversalRenderer renderer = (UniversalRenderer)cameraData.renderer;
-            renderer.SetupRenderGraphCameraProperties(renderGraph, resource.activeColorTexture);
+            ((UniversalRenderer)cameraData.renderer).RestoreRenderGraphCameraProperties(renderGraph);
         }
 
         private void InitPassData(ref PassData passData)
@@ -705,7 +702,8 @@ namespace Illusion.Rendering.Shadows
             if (!light || !supportsSoftShadows || light.shadows != LightShadows.Soft)
                 return 0.0f;
 
-            return ShadowUtils.SoftShadowQualityToShaderProperty(light, true);
+            ShadowUtils.GetMainLightShadowParams(light, true, out float quality, out _);
+            return quality;
         }
 
         private static void DrawShadow(RasterCommandBuffer cmd, PassData data, int casterIndex, RectInt viewportRect,

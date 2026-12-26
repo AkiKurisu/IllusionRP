@@ -142,7 +142,7 @@ namespace Illusion.Rendering.PRTGI
         }
 
         public TextureHandle Record(RenderGraph graph, UniversalCameraData camera, UniversalLightData lights,
-            RTHandle restoreExposure, TextureHandle cameraColor)
+            RTHandle restoreExposure)
         {
             TextureHandle cube = graph.ImportTexture(Cube);
             if (_recorded)
@@ -200,7 +200,7 @@ namespace Illusion.Rendering.PRTGI
             });
             }
             if (camera.renderer is UniversalRenderer renderer)
-                renderer.SetupRenderGraphCameraProperties(graph, cameraColor);
+                renderer.RestoreRenderGraphCameraProperties(graph);
             return cube;
         }
 

@@ -39,12 +39,12 @@ namespace UnityRhi
         /// </summary>
         public ulong OpaqueIdentity => unchecked((ulong)Handle.ToInt64());
         private string _debugName;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if DEBUG || UNITY_EDITOR
         private string _disposeStack;
 #endif
 
         internal string DebugName => _debugName;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if DEBUG || UNITY_EDITOR
         internal string DisposeStack => _disposeStack;
 #else
         internal string DisposeStack => null;
@@ -86,7 +86,7 @@ namespace UnityRhi
         {
             if (Handle == IntPtr.Zero)
                 return;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if DEBUG || UNITY_EDITOR
             // Retained command streams keep the managed Resource object alive. If
             // submission later discovers that its native handle was released, this
             // stack identifies the exact premature Dispose call. Keep this out of

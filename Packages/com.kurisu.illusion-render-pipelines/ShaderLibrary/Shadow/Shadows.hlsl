@@ -4,6 +4,12 @@
 #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/Shadow/ShadowKeywords.hlsl"
 #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/Shadow/PerObjectShadow.hlsl"
 
+// URP defines these even for materials that do not receive shadows.
+#if defined(_RECEIVE_SHADOWS_OFF)
+    #undef MAIN_LIGHT_CALCULATE_SHADOWS
+    #undef ADDITIONAL_LIGHT_CALCULATE_SHADOWS
+#endif
+
 // Override URP GetShadowCoord.
 #define GetShadowCoord IllusionGetShadowCoord
 
@@ -50,16 +56,18 @@ float4 IllusionTransformWorldToShadowCoord(float3 positionWS)
 }
 
 // Vertex shader
-float4 IllusionGetShadowCoord(VertexPositionInputs vertexInput)
+float4 IllusionGetShadowCoord(VertexPositionInputs vertexInput, bool isSurfaceTypeTransparent)
 {
-#if defined(_MAIN_LIGHT_SHADOWS_SCREEN) && (SURFACE_TYPE_RECEIVE_SCREEN_SPACE_SHADOWS)
-    return ComputeScreenPos(vertexInput.positionCS);
+#if defined(_TRANSPARENT_WRITE_DEPTH)
+    isSurfaceTypeTransparent = false;
+#endif
+    if (MainLightScreenShadowsAvailable() && !isSurfaceTypeTransparent)
+        return vertexInput.positionNDC;
+
+#if APPLY_SHADOW_BIAS_FRAGMENT
+    return float4(vertexInput.positionWS, 1.0); // No need to calculate in vertex shader
 #else
-    #if APPLY_SHADOW_BIAS_FRAGMENT
-        return float4(vertexInput.positionWS, 1.0); // No need to calculate in vertex shader
-    #else
-        return TransformWorldToShadowCoord(vertexInput.positionWS);
-    #endif
+    return TransformWorldToShadowCoord(vertexInput.positionWS);
 #endif
 }
 

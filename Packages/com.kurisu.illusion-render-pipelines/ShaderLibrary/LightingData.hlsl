@@ -3,6 +3,12 @@
 
 #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/ShaderVariables.hlsl"
 
+// IllusionRP samples the same irradiance for opaque and transparent surfaces and applies its own exposure.
+#if defined(_SCREEN_SPACE_IRRADIANCE)
+    #undef SAMPLE_GI
+    #define SAMPLE_GI(irradianceTex, pos) LOAD_TEXTURE2D_X(irradianceTex, pos).rgb
+#endif
+
 #if defined(LIGHTMAP_ON)
     #define DECLARE_LIGHTMAP_OR_SH(lmName, shName, index) float2 lmName : TEXCOORD##index
     #define OUTPUT_LIGHTMAP_UV(lightmapUV, lightmapScaleOffset, OUT) OUT.xy = lightmapUV.xy * lightmapScaleOffset.xy + lightmapScaleOffset.zw;

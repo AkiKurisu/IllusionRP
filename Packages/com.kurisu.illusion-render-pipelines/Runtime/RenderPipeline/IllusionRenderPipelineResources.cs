@@ -63,7 +63,7 @@ namespace Illusion.Rendering
 
         public Mesh areaLightEmissiveQuadMesh;
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEBUG || UNITY_EDITOR
         // ReSharper disable once UnusedMember.Global
         public Shader[] debugShaders;
 #endif
@@ -124,7 +124,7 @@ namespace Illusion.Rendering
 
         public ComputeShader histogramExposureCS;
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEBUG || UNITY_EDITOR
         public ComputeShader debugImageHistogramCS;
 #endif
 
@@ -144,7 +144,7 @@ namespace Illusion.Rendering
 
         public Texture2D scramblingTex;
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEBUG || UNITY_EDITOR
         [Header("Font Texture")] public Texture2D debugFontTex;
 #endif
     }

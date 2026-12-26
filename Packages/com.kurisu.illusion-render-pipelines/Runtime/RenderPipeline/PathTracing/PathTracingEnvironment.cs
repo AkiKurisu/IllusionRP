@@ -22,6 +22,9 @@ namespace Illusion.Rendering.PathTracing
         private const int LightingProbePass = 0;
 
         private static readonly string[] SunDiskKeywords = { "_SUNDISK_SIMPLE", "_SUNDISK_HIGH_QUALITY" };
+        private static readonly ShaderTagId SkyTag = new("PathTracingSky");
+        private static readonly ShaderTagId CubemapSky = new("Cubemap");
+        private static readonly ShaderTagId GradientSky = new("Gradient");
 
         private readonly ComputeShader _importanceShader;
 
@@ -81,8 +84,18 @@ namespace Illusion.Rendering.PathTracing
         public static int ComputeHash(PathTracingLightCollector lights)
         {
             var skybox = RenderSettings.skybox;
-            int hash = HashCode.Combine(skybox ? skybox.GetEntityId() : EntityId.None, skybox ? skybox.ComputeCRC() : 0,
-                SunDirection(lights.Sun), SunColor(lights.Sun), lights.HasDirectionalLights, LightsWithSkybox);
+            int hash = HashCode.Combine(skybox ? skybox.GetEntityId() : EntityId.None, skybox ? skybox.ComputeCRC() : 0, LightsWithSkybox);
+            if (skybox)
+            {
+                var sky = skybox.shader.FindSubshaderTagValue(0, SkyTag);
+                if (sky == CubemapSky)
+                {
+                    var texture = skybox.GetTexture(ShaderIDs._Tex);
+                    if (texture) hash = HashCode.Combine(hash, texture.updateCount);
+                }
+                else if (sky != GradientSky)
+                    hash = HashCode.Combine(hash, SunDirection(lights.Sun), SunColor(lights.Sun), lights.HasDirectionalLights);
+            }
             if (LightsWithSkybox)
                 return HashCode.Combine(hash, RenderSettings.ambientIntensity);
             var probe = RenderSettings.ambientProbe;
@@ -338,6 +351,7 @@ namespace Illusion.Rendering.PathTracing
 
         private static class ShaderIDs
         {
+            public static readonly int _Tex = Shader.PropertyToID("_Tex");
             public static readonly int _ExposureTexture = Shader.PropertyToID("_ExposureTexture");
             public static readonly int _WorldSpaceLightPos0 = Shader.PropertyToID("_WorldSpaceLightPos0");
             public static readonly int _LightColor0 = Shader.PropertyToID("_LightColor0");

@@ -156,8 +156,10 @@ namespace Illusion.Rendering.PathTracing
 
         private static void PrepareScene(CommandBuffer cmd, TracePassData data)
         {
-            data.Scene.Prepare(cmd, data.World, data.LightBaker, data.ExposureTexture, data.Camera.transform.position,
-                data.WorldToClip, data.Width, data.Height, data.Frame, true);
+            data.Scene.PrepareLighting(cmd, data.World, data.LightBaker, data.ExposureTexture, data.Camera.transform.position,
+                data.WorldToClip, data.Width, data.Height, true);
+            using (new ProfilingScope(cmd, Samplers.Scene))
+                data.World.Build(cmd, data.Frame);
             data.World.CopyDeformedVertices(cmd);
             cmd.SetViewProjectionMatrices(data.ViewMatrix, data.ProjectionMatrix);
         }

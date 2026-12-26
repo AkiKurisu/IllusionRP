@@ -18,33 +18,47 @@ namespace Illusion.Rendering.PathTracing
     internal sealed partial class PathTracingLightBaker
     {
         private void DispatchUpdateBegin(CommandBuffer cmd, PathTracingEnvironment environment, PathTracingEmissiveTable emissive,
-            int analyticCount, uint totalLightCount, int pastToCurrentCount, bool feedbackAvailable, int width, int height)
+            PathTracingLightCollector lights, int pastToCurrentCount, bool updateEnvironment)
         {
             var k = _kernels;
             _environmentRadiance = environment.RadianceMap;
-            int lightCount = (int)totalLightCount;
-            int historicCount = Mathf.Max(lightCount, (int)_control[0].HistoricTotalLightCount);
-
-            Dispatch(cmd, k.ResetLightProxyCounters, DivCeil(lightCount + 1, Config.ComputeThreads), 1);
-            Dispatch(cmd, k.ResetPastToCurrentHistory, DivCeil(historicCount, Config.ComputeThreads), 1);
-            Dispatch(cmd, k.EnvLightsBackupPast, DivCeil(Config.EnvQuadTotalNodeCount, Config.ComputeThreads), 1);
-
+            int lightCount = (int)_control[0].TotalLightCount;
+            int analyticCount = lights.Lights.Count;
             int cpuLightCount = Config.EnvQuadTotalNodeCount + analyticCount;
-            cmd.SetBufferData(_lightsBuffer, _uploadLights, 0, 0, cpuLightCount);
-            cmd.SetBufferData(_lightsExBuffer, _uploadLightsEx, 0, 0, cpuLightCount);
-            emissive.WriteLights(cmd, _lightsBuffer, _lightsExBuffer, cpuLightCount, lightCount - cpuLightCount);
-            cmd.SetBufferData(_historyRemapCurrentToPast, _uploadCurrentToPast, 0, 0, lightCount);
-            cmd.SetBufferData(_historyRemapPastToCurrent, _uploadPastToCurrent, 0, 0, pastToCurrentCount);
-
-            Dispatch(cmd, k.EnvLightsSubdivideBase, 1, 1);
-            Dispatch(cmd, k.EnvLightsSubdivideBoost, Config.EnvQuadUnboostedNodeCount, 1);
-            Dispatch(cmd, k.EnvLightsFillLookupMap, Config.EnvQuadTotalNodeCount, 1);
-            Dispatch(cmd, k.EnvLightsMapPastToCurrent, DivCeil(Config.EnvQuadTotalNodeCount, Config.ComputeThreads), 1);
-
-            if (feedbackAvailable)
+            bool temporalFeedback = _control[0].TemporalFeedbackRequired != 0;
+            if (temporalFeedback)
             {
-                Dispatch(cmd, k.ProcessFeedbackHistoryPreFilter, DivCeil(width, Config.PreprocessBlockSizeInner), DivCeil(height, Config.PreprocessBlockSizeInner));
-                Dispatch(cmd, k.ProcessFeedbackHistoryP0, DivCeil(width, Config.ComputeThreads2D), DivCeil(height, Config.ComputeThreads2D));
+                Dispatch(cmd, k.ResetLightProxyCounters, DivCeil(lightCount + 1, Config.ComputeThreads), 1);
+                Dispatch(cmd, k.EnvLightsBackupPast, DivCeil(Config.EnvQuadTotalNodeCount, Config.ComputeThreads), 1);
+                cmd.SetBufferData(_lightsBuffer, _uploadLights, 0, 0, cpuLightCount);
+                cmd.SetBufferData(_lightsExBuffer, _uploadLightsEx, 0, 0, cpuLightCount);
+            }
+            else if (analyticCount > 0)
+            {
+                // @IllusionRP: The GPU owns the environment prefix, including when only the punctual lights change.
+                cmd.SetBufferData(_lightsBuffer, lights.Lights, 0, Config.EnvQuadTotalNodeCount, analyticCount);
+                cmd.SetBufferData(_lightsExBuffer, lights.LightsEx, 0, Config.EnvQuadTotalNodeCount, analyticCount);
+            }
+            emissive.WriteLights(cmd, _lightsBuffer, _lightsExBuffer, cpuLightCount, lightCount - cpuLightCount);
+            if (temporalFeedback)
+            {
+                cmd.SetBufferData(_historyRemapCurrentToPast, _uploadCurrentToPast, 0, 0, lightCount);
+                cmd.SetBufferData(_historyRemapPastToCurrent, _uploadPastToCurrent, 0, 0, pastToCurrentCount);
+            }
+
+            if (updateEnvironment)
+            {
+                Dispatch(cmd, k.EnvLightsSubdivideBase, 1, 1);
+                Dispatch(cmd, k.EnvLightsSubdivideBoost, Config.EnvQuadUnboostedNodeCount, 1);
+                Dispatch(cmd, k.EnvLightsFillLookupMap, Config.EnvQuadTotalNodeCount, 1);
+            }
+            if (temporalFeedback)
+                Dispatch(cmd, k.EnvLightsMapPastToCurrent, DivCeil(Config.EnvQuadTotalNodeCount, Config.ComputeThreads), 1);
+
+            if (_feedbackFilled)
+            {
+                Dispatch(cmd, k.ProcessFeedbackHistoryPreFilter, DivCeil(_width, Config.PreprocessBlockSizeInner), DivCeil(_height, Config.PreprocessBlockSizeInner));
+                Dispatch(cmd, k.ProcessFeedbackHistoryP0, DivCeil(_width, Config.ComputeThreads2D), DivCeil(_height, Config.ComputeThreads2D));
             }
 
             Dispatch(cmd, k.ComputeWeights, DivCeil(lightCount, Config.LocalBlockSize * Config.ComputeThreads), 1);

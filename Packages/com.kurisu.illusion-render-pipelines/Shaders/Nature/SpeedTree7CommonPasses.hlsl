@@ -6,10 +6,15 @@
 #include "Packages/com.kurisu.illusion-render-pipelines/Shaders/Lit/Lighting.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutput.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderVariablesFunctions.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/SurfaceType.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTreeUtility.hlsl"
 #include "SpeedTree7Surface.hlsl"
 #if defined(LOD_FADE_CROSSFADE)
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
+#endif
+
+#if FEATURES_NORMALMAP
+#define REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR 1
 #endif
 
 struct SpeedTreeVertexInput
@@ -49,7 +54,7 @@ struct SpeedTreeVertexOutput
         half3 viewDirWS             : TEXCOORD4;
     #endif
 
-    #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
+    #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
         float4 shadowCoord          : TEXCOORD6;
     #endif
 
@@ -112,7 +117,7 @@ void InitializeInputData(SpeedTreeVertexOutput input, half3 normalTS, out InputD
 
     inputData.viewDirectionWS = SafeNormalize(inputData.viewDirectionWS);
 
-    #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
+    #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
         inputData.shadowCoord = input.shadowCoord;
     #elif defined(MAIN_LIGHT_CALCULATE_SHADOWS)
         inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS);
@@ -185,7 +190,7 @@ half4 SpeedTree7Frag(SpeedTreeVertexOutput input) : SV_Target
     #else
         half4 color = UniversalFragmentPBR(inputData, surfaceData);
         color.rgb = MixFog(color.rgb, inputData.fogCoord);
-        color.a = OutputAlpha(color.a, _Surface);
+        color.a = OutputAlpha(color.a, IsSurfaceTypeTransparent());
         return color;
     #endif
 }
@@ -196,11 +201,8 @@ half4 SpeedTree7FragDepth(SpeedTreeVertexDepthOutput input) : SV_Target
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     half2 uv = input.uvHueVariation.xy;
-    half4 diffuse = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_MainTex, sampler_MainTex));
-    diffuse.a *= _Color.a;
-
     #ifdef SPEEDTREE_ALPHATEST
-        AlphaDiscard(diffuse.a, _Cutoff);
+        SampleSpeedTree7AlbedoAlpha(uv);
     #endif
 
     #ifdef LOD_FADE_CROSSFADE
@@ -221,11 +223,8 @@ half4 SpeedTree7FragDepthNormal(SpeedTreeVertexDepthNormalOutput input) : SV_Tar
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     half2 uv = input.uvHueVariation.xy;
-    half4 diffuse = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_MainTex, sampler_MainTex));
-    diffuse.a *= _Color.a;
-
     #ifdef SPEEDTREE_ALPHATEST
-        AlphaDiscard(diffuse.a, _Cutoff);
+        SampleSpeedTree7AlbedoAlpha(uv);
     #endif
 
     #ifdef LOD_FADE_CROSSFADE
@@ -233,10 +232,10 @@ half4 SpeedTree7FragDepthNormal(SpeedTreeVertexDepthNormalOutput input) : SV_Tar
     #endif
 
     #if defined(EFFECT_BUMP)
-        half3 normalTS = SampleNormal(uv, TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap));
+        half3 normalTS = SampleNormal(uv);
         #ifdef GEOM_TYPE_BRANCH_DETAIL
             half4 detailColor = SAMPLE_TEXTURE2D(_DetailTex, sampler_DetailTex, input.detail.xy);
-            half3 detailNormal = SampleNormal(input.detail.xy, TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap));
+            half3 detailNormal = SampleNormal(input.detail.xy);
             normalTS = lerp(normalTS, detailNormal, input.detail.z < 2.0f ? saturate(input.detail.z) : detailColor.a);
         #endif
 

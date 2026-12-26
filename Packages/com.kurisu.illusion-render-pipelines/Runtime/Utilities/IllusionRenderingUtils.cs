@@ -79,7 +79,7 @@ namespace Illusion.Rendering
 
         private static void SetPropertiesViaMaterial(Renderer renderer, List<(int, float)> floats)
         {
-            List<Material> materials = ListPool<Material>.Get();
+            List<Material> materials = UnityEngine.Pool.ListPool<Material>.Get();
 
             try
             {
@@ -95,7 +95,7 @@ namespace Illusion.Rendering
             }
             finally
             {
-                ListPool<Material>.Release(materials);
+                UnityEngine.Pool.ListPool<Material>.Release(materials);
             }
         }
 
@@ -192,24 +192,6 @@ namespace Illusion.Rendering
             // We request the mouse post based on the type of the camera
             Vector2 mousePixelCoord = MousePositionDebug.instance.GetMousePosition(height, cameraData.camera.cameraType == CameraType.SceneView);
             return new Vector4(mousePixelCoord.x, mousePixelCoord.y, RTHandles.rtHandleProperties.rtHandleScale.x * mousePixelCoord.x / width, RTHandles.rtHandleProperties.rtHandleScale.y * mousePixelCoord.y / height);
-        }
-        
-        public static void FinalBlit(CommandBuffer cmd, ref RenderingData renderingData, RTHandle source)
-        {
-            var cameraTarget = RenderingUtils.GetCameraTargetIdentifier(ref renderingData);
-            RTHandleStaticHelpers.SetRTHandleStaticWrapper(cameraTarget);
-            var cameraTargetHandle = RTHandleStaticHelpers.s_RTHandleWrapper;
-            var cameraData = renderingData.cameraData;
-            bool isRenderToBackBufferTarget = !cameraData.isSceneViewCamera;
-            // We y-flip if
-            // 1) we are blitting from render texture to back buffer(UV starts at bottom) and
-            // 2) renderTexture starts UV at top
-            bool yflip = isRenderToBackBufferTarget && cameraData.targetTexture == null && SystemInfo.graphicsUVStartsAtTop;
-            Vector2 viewportScale = Vector2.one;
-            Vector4 scaleBias = yflip ? new Vector4(viewportScale.x, -viewportScale.y, 0, viewportScale.y) 
-                : new Vector4(viewportScale.x, viewportScale.y, 0, 0);
-            CoreUtils.SetRenderTarget(cmd, cameraTargetHandle);
-            Blitter.BlitTexture(cmd, source, scaleBias, 0.0f, false);
         }
         
         public static bool GetPrecomputedRadianceTransferFeatureEnabled()

@@ -20,7 +20,7 @@ namespace Illusion.Rendering.Editor
 
     public static class IllusionShaderBuildScope
     {
-        public const int PolicyVersion = 2;
+        public const int PolicyVersion = 3;
 
         private static PassUsageScope s_Current;
 

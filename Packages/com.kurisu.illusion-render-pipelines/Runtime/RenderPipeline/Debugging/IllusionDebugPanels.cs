@@ -32,8 +32,7 @@ namespace Illusion.Rendering
             AddPanel(FeaturesPanelName, CreateFeatureWidgets());
             AddPanel(DebugPanelName, CreateDebugWidgets());
             AddPanel(PathTracingPanelName, CreatePathTracingWidgets());
-            var timingsPanel = AddPanel(TimingsPanelName, CreateTimingWidgets());
-            timingsPanel.flags |= DebugUI.Flags.EditorForceUpdate;
+            AddPanel(TimingsPanelName, CreateTimingWidgets());
             DebugManager.instance.RegisterData(this);
         }
 
@@ -71,13 +70,12 @@ namespace Illusion.Rendering
                 reset();
         };
 
-        private DebugUI.Panel AddPanel(string displayName, IEnumerable<DebugUI.Widget> widgets)
+        private void AddPanel(string displayName, IEnumerable<DebugUI.Widget> widgets)
         {
             var panel = DebugManager.instance.GetPanel(displayName, true, GroupIndex, true);
             _panels.Add(panel);
             foreach (var widget in widgets)
                 panel.children.Add(widget);
-            return panel;
         }
 
         private void Remove()
@@ -124,6 +122,8 @@ namespace Illusion.Rendering
                 Toggle("Sun Shafts", "Screen space sun shafts.",
                     c => c.EnableSunShafts, (c, v) => c.EnableSunShafts = v));
             yield return Section("Neural Rendering and Path Tracing",
+                Toggle("DLSS Super Resolution", "DLSS upscaling when the pipeline asset selects it.",
+                    c => c.EnableDLSSSuperResolution, (c, v) => c.EnableDLSSSuperResolution = v),
                 Toggle("DLSS Neural Rendering", "The optional full-resolution DLSS Neural Rendering pass.",
                     c => c.EnableDLSSNeuralRendering, (c, v) => c.EnableDLSSNeuralRendering = v),
                 Toggle("Path Tracing", "Path tracing for cameras with an active Path Tracing Volume.",

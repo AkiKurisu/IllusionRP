@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.5 |
+| Version | 1.5.0 |
 | Status | Living |
-| Date | 2026-12-17 |
+| Date | 2026-12-26 |
 | Related Specs | [Render Resources](render-resources.md), [Materials and Shaders](materials-and-shaders.md) |
 
 IllusionRP extends URP's Universal Renderer through a renderer feature rather than owning a separate raster pipeline. Forward and Forward+ are the supported material paths. URP retains its standard stages; IllusionRP inserts feature work and publishes the state its materials consume.
@@ -46,6 +46,7 @@ Global names form a shader interface but neither own resources nor establish gra
 | Boundary | IllusionRP work in dependency order |
 |---|---|
 | Camera setup | Camera state, exposure inputs, global capabilities, lookup publication and wet reset. |
+| Before shadows | RTGI requests the [ray tracing scene](ray-tracing-scene.md) build on the graphics queue. |
 | Before/at depth prepass | Tonemapping setup, then Forward GBuffer for supported paths. |
 | After prepass | Preserve opaque depth; depth pyramid; wet surface updates; transparent post-depth; AO; opaque SSR; per-object shadows, area lights and contact shadows; contact denoise and PRT; SSGI, or ray traced global illumination in its place. |
 | Before opaques | SSR publication, screen-space shadow production/filtering and split subsurface lighting. |
@@ -74,6 +75,10 @@ New dependencies use explicit recorded resource chains or distinct injection poi
 
 Pass instances may be shared between cameras; temporal contents must not be. Every camera establishes its own state and valid bindings before consumption.
 
+## DLSS Super Resolution
+
+When enabled, IllusionRP registers its own temporal upscaler separately from URP's built-in DLSS. URP owns the options, camera jitter and resolution selection. Quality presets request a fixed input resolution, with DLAA at native size. Custom scaling leaves the input size to the pipeline. Runtime configuration can turn the upscaler off or replace the quality mode without modifying the pipeline asset, and cannot enable an upscaler the asset does not select. While it is off, the next supported upscaler in the asset's priority list applies, or the pipeline render scale when there is none. The performance modes default to a network preset that honours the supplied exposure. URP owns the lifetime of each camera's upscaler context. Each eye has its own history, reset when the resolution, mode or preset changes or the camera requests a reset.
+
 ## DLSS Neural Rendering
 
 This optional full-resolution stage replaces post-processed color using matching color, depth and motion inputs. It requires its backend/runtime on supported Windows DX12 configurations. Only final-resolving Game cameras with post-processing participate; HDR output, XR and unavailable backends bypass it with diagnostics.
@@ -87,6 +92,8 @@ Unity owns the input and output textures. In Unity's simulated single-threaded m
 Runtime configuration is shared across renderers but is not serialized authoring state. Applications may drive it directly or through the optional console integration. Feature controls and debug views are distinct: one gates rendering work, the other visualizes results.
 
 Debug rendering and panels are limited to Editor/development builds. Panels exist while renderer features are alive and reset consistently.
+
+The timings panel measures the render markers used by the passes themselves. A CPU or GPU sample makes a pass active, even if the displayed duration rounds to zero. The sum of tracked GPU durations is distinct from the full render graph duration. Recording stops when the panel becomes inactive, and panel disposal releases its recorders.
 
 ## Lifecycle
 

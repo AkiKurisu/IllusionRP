@@ -23,11 +23,18 @@ namespace Illusion.Rendering.Shadows
         private readonly int _bilateralFilterVColorDirectionalKernel;
 
         public DiffuseShadowDenoiser(ComputeShader shadowDenoiserCS)
+            : this(shadowDenoiserCS, contactShadows: false)
+        {
+        }
+
+        internal DiffuseShadowDenoiser(ComputeShader shadowDenoiserCS, bool contactShadows)
         {
             _shadowDenoiser = shadowDenoiserCS;
 
-            _bilateralFilterHSingleDirectionalKernel = _shadowDenoiser.FindKernel("BilateralFilterHSingleDirectional");
-            _bilateralFilterVSingleDirectionalKernel = _shadowDenoiser.FindKernel("BilateralFilterVSingleDirectional");
+            _bilateralFilterHSingleDirectionalKernel = _shadowDenoiser.FindKernel(contactShadows
+                ? "BilateralFilterHContact" : "BilateralFilterHSingleDirectional");
+            _bilateralFilterVSingleDirectionalKernel = _shadowDenoiser.FindKernel(contactShadows
+                ? "BilateralFilterVContact" : "BilateralFilterVSingleDirectional");
             _bilateralFilterHColorDirectionalKernel = _shadowDenoiser.FindKernel("BilateralFilterHColorDirectional");
             _bilateralFilterVColorDirectionalKernel = _shadowDenoiser.FindKernel("BilateralFilterVColorDirectional");
         }

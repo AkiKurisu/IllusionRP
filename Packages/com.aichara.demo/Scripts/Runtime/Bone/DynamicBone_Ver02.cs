@@ -2257,7 +2257,7 @@ namespace AIChara.Bone
 #if ODIN_INSPECTOR
 			[ShowInInspector, ReadOnly]
 #endif
-			public List<ParticlePtn> ParticlePtns = new();
+			[NonSerialized] public List<ParticlePtn> ParticlePtns = new();
 		}
 
 		public class Particle

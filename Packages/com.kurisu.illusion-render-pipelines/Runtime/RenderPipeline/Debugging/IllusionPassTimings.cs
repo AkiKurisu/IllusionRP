@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Unity.Profiling;
+using Unity.Profiling.LowLevel;
 using UnityEngine;
 using UnityEngine.Profiling;
 using UnityEngine.Rendering;
@@ -31,7 +33,8 @@ namespace Illusion.Rendering
         {
             public readonly string DisplayName;
             public readonly string SamplerName;
-            public Recorder Recorder;
+            public ProfilerRecorder CpuRecorder;
+            public ProfilerRecorder GpuRecorder;
 
             public float LastCpuMs;
             public float LastGpuMs;
@@ -155,7 +158,6 @@ namespace Illusion.Rendering
         private readonly FrameTiming[] _frameTimingBuffer = new FrameTiming[1];
         private Recorder _renderGraphRecorder;
 
-        private bool _recordersInitialized;
         private bool _isRecording;
         private bool _disposed;
         private bool _hasCompletedWindow;
@@ -259,13 +261,13 @@ namespace Illusion.Rendering
 
         private void StartRecording()
         {
-            EnsureRecorders();
             EnsureRenderGraphRecorderEnabled();
-            for (int i = 0; i < _allEntries.Length; i++)
+            foreach (var entry in _allEntries)
             {
-                var recorder = _allEntries[i].Recorder;
-                if (recorder != null)
-                    recorder.enabled = true;
+                var marker = new ProfilerMarker(ProfilerCategory.Render, entry.SamplerName, MarkerFlags.SampleGPU);
+                entry.CpuRecorder = ProfilerRecorder.StartNew(marker);
+                entry.GpuRecorder = ProfilerRecorder.StartNew(marker, 1,
+                    ProfilerRecorderOptions.Default | ProfilerRecorderOptions.GpuRecorder);
             }
 
             ResetStats();
@@ -293,26 +295,10 @@ namespace Illusion.Rendering
             if (_renderGraphRecorder != null)
                 _renderGraphRecorder.enabled = false;
 
-            for (int i = 0; i < _allEntries.Length; i++)
+            foreach (var entry in _allEntries)
             {
-                var recorder = _allEntries[i].Recorder;
-                if (recorder != null)
-                    recorder.enabled = false;
-            }
-        }
-
-        private void EnsureRecorders()
-        {
-            if (_recordersInitialized)
-                return;
-
-            _recordersInitialized = true;
-            for (int i = 0; i < _allEntries.Length; i++)
-            {
-                var entry = _allEntries[i];
-                var recorder = CustomSampler.Create(entry.SamplerName, true)?.GetRecorder();
-                if (recorder != null && recorder.isValid)
-                    entry.Recorder = recorder;
+                entry.CpuRecorder.Dispose();
+                entry.GpuRecorder.Dispose();
             }
         }
 
@@ -373,6 +359,11 @@ namespace Illusion.Rendering
             SampleFrame(now);
         }
 
+        private static ProfilerRecorderSample ReadSample(ProfilerRecorder recorder)
+        {
+            return recorder.Valid && recorder.Count > 0 ? recorder.GetSample(0) : default;
+        }
+
         private void SampleFrame(double now)
         {
             float wallDeltaMs = _lastSampleTime > 0.0 ? (float)((now - _lastSampleTime) * 1000.0) : 0f;
@@ -409,15 +400,11 @@ namespace Illusion.Rendering
             for (int i = 0; i < _allEntries.Length; i++)
             {
                 var entry = _allEntries[i];
-                var recorder = entry.Recorder;
-                if (recorder == null || !recorder.enabled)
-                    continue;
-
-                int cpuCount = recorder.sampleBlockCount;
-                int gpuCount = recorder.gpuSampleBlockCount;
-                float cpuMs = cpuCount > 0 ? recorder.elapsedNanoseconds * NanosecondsToMilliseconds : 0f;
-                float gpuMs = gpuCount > 0 ? recorder.gpuElapsedNanoseconds * NanosecondsToMilliseconds : 0f;
-                bool active = cpuCount > 0 || gpuCount > 0;
+                var cpu = ReadSample(entry.CpuRecorder);
+                var gpu = ReadSample(entry.GpuRecorder);
+                float cpuMs = cpu.Value * NanosecondsToMilliseconds;
+                float gpuMs = gpu.Value * NanosecondsToMilliseconds;
+                bool active = cpu.Count > 0 || gpu.Count > 0;
 
                 entry.LastCpuMs = cpuMs;
                 entry.LastGpuMs = gpuMs;
@@ -548,6 +535,7 @@ namespace Illusion.Rendering
                     new PassEntry("SSS Scattering (Raster)"),
                     new PassEntry("SSS Setup Global Variables")),
                 new PassGroup("Ray Traced GI",
+                    new PassEntry("Ray Traced GI Acceleration Structure"),
                     new PassEntry("Ray Traced GI Trace"),
                     new PassEntry("Ray Traced GI Denoiser Guides"),
                     new PassEntry("Ray Traced GI Denoise"),

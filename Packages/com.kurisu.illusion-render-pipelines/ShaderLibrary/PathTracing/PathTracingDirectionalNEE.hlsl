@@ -44,6 +44,11 @@ DirectionalNEESample PrepareDirectionalNEE(const ShadingData shadingData, const 
         sample.pdf = sample.selection / rcpPdf;
     }
 
+#if defined(PT_OPAQUE_LIT)
+    if (Illusion::Lit::IsBelow(bsdf.getLit(shadingData.V), sample.direction))
+        return sample;
+#endif
+
     sample.mis = PathTracingIsDeltaDirectional(light) || bsdf.lightSampledLobesOnly() ? 1.0
         : EvalMIS(RTXPT_NEE_MIS_HEURISTIC, fullSamples, sample.pdf, 1, bsdf.evalPdf(shadingData, sample.direction, kUseBSDFSampling));
     sample.color = light.color;

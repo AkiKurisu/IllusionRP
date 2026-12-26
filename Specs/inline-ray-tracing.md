@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.7 |
+| Version | 1.5.0 |
 | Status | Draft |
-| Date | 2026-12-20 |
+| Date | 2026-12-24 |
 | Related Specs | [Ray Tracing Scene](ray-tracing-scene.md), [Ray Traced Global Illumination](ray-traced-global-illumination.md), [Path Tracing](path-tracing.md), [Materials and Shaders](materials-and-shaders.md), [ASE Shader Workflow](ase-shader-workflow.md), [Shader Variant Stripping](shader-variant-stripping.md), [Third-Party Source Imports](third-party-source-imports.md) |
 
 Inline ray tracing traces ray traced global illumination (RTGI) and path tracing without Unity ray tracing shaders. Unity prepares hit groups for every instance of every acceleration structure bound to its ray generation dispatches, on every dispatch, so that path's CPU cost grows with the size of the scene. Instead, each tracing stage is a ray generation program that the native backend dispatches. Rays traverse the scene with ray queries, and each accepted closest hit is shaded by its material's own module after the GPU regroups rays by the material they hit. The shader table holds one record per material evaluator, never one per instance. Imported materials use their own `PathTracing` pass source. A runtime extension can provide a native closest-hit module and a verified standard coverage record instead.
@@ -74,7 +74,7 @@ That submesh is evaluated as the same diagnostic surface that path tracing shows
 The ray tracing scene service owns a shader-visible resource table that tracing programs and the scene's compute work index. It holds the textures that materials reference and the vertex and index data of participating geometry. Instance, geometry and material records refer to its entries by index.
 
 - **Provider.** The table is provided by the optional UnityRHI native backend that RTGI's denoiser already requires. Its native module enlarges Unity's shader-visible descriptor heap, gives compute root signatures an indexed resource range without moving their other resources, and creates the tracing programs' pipelines over the same range. Unity's own ray tracing pipelines are not extended.
-- **Loading.** The module must load before the graphics device is created. Enabling RTGI or path tracing installs it for Editor and player startup. The Editor can replace an in-use module and prompts once to restart when files change. If replacement fails after moving the installed module aside, the installer restores it when the destination is empty. Both features are off by default, so projects that never enable them get neither the module nor generated programs. Early loading lets the module select the D3D12 runtime shipped with the backend ([Runtime](#opacity-micromaps)).
+- **Loading.** The module must load before the graphics device is created. Enabling RTGI or path tracing installs it for Editor and player startup. The Editor can replace an in-use module and prompts once to restart when files change. Installation requested during Play Mode or entry into it waits until the Editor returns to Edit Mode. If replacement fails after moving the installed module aside, the installer restores it when the destination is empty. Both features are off by default, so projects that never enable them get neither the module nor generated programs. Early loading lets the module select the D3D12 runtime shipped with the backend ([Runtime](#opacity-micromaps)).
 - **Unavailable.** Without the backend, on a device without ray queries, or when a stage's program or records are not ready, RTGI does not render its indirect lighting and path tracing renders black. The reason is reported. There is no hit-shader fallback.
 - **Imports.** The native hooking library and the descriptor-table technique are imported sources tracked by [Third-Party Source Imports](third-party-source-imports.md).
 - **Registration.** A resource gets an entry when a record first references it. Its entry is released once no record references it and no GPU work in flight still reads it.

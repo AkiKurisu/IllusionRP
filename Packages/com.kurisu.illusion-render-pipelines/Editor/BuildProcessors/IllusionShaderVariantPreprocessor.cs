@@ -9,6 +9,7 @@ using UnityEngine.Rendering;
 
 namespace Illusion.Rendering.Editor
 {
+    [BuildCallbackVersion(IllusionShaderBuildScope.PolicyVersion)]
     internal sealed class IllusionShaderVariantPreprocessor : IPreprocessShaders, IPreprocessComputeShaders, IOrderedCallback
     {
         private readonly struct PassContract

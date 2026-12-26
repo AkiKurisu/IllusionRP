@@ -303,7 +303,7 @@ namespace Illusion.Rendering
 
         private SetKeywordPass _disablePRTGIPass;
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEBUG || UNITY_EDITOR
         private ExposureDebugPass _exposureDebugPass;
         
         private MotionVectorsDebugPass _motionVectorsDebugPass;
@@ -423,7 +423,7 @@ namespace Illusion.Rendering
             _shadowDataPass = new ShadowDataPass(_rendererData);
             _transparentStencilVRSPass = new StencilVRSGenerationPass(IllusionRenderPassEvent.TransparentStencilVRSPass);
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEBUG || UNITY_EDITOR
             _exposureDebugPass = new ExposureDebugPass(_rendererData);
             _motionVectorsDebugPass = new MotionVectorsDebugPass(_rendererData);
             _stencilVRSDebugPass = new StencilVRSDebugPass();
@@ -658,6 +658,7 @@ namespace Illusion.Rendering
 
             if (useRayTracedGlobalIllumination)
             {
+                renderer.EnqueuePass(_rayTracedGlobalIlluminationPass.SceneBuild);
                 renderer.EnqueuePass(_rayTracedGlobalIlluminationPass);
             }
 
@@ -761,7 +762,7 @@ namespace Illusion.Rendering
                 renderer.EnqueuePass(_exposurePass);
             }
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEBUG || UNITY_EDITOR
             // Debug
             if (config.EnableMotionVectorsDebug)
             {
@@ -936,7 +937,7 @@ namespace Illusion.Rendering
             SafeDispose(ref _dlssNeuralRenderingBackend);
             DisposeRayTracingPasses();
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEBUG || UNITY_EDITOR
             IllusionDebugPanels.Unregister(this);
             SafeDispose(ref _stencilVRSDebugPass);
             SafeDispose(ref _transparentSSRDebugPass);

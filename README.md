@@ -61,7 +61,11 @@ Designed for <b>Forward</b> and <b>Forward+</b> rendering path, <b>Deferred</b> 
 
 # Version
 
-[Unity 6](https://github.com/AkiKurisu/IllusionRP/tree/master)
+[Unity 6.7](https://github.com/AkiKurisu/IllusionRP/tree/master)
+
+- Unity 6.7 (URP 17.7.0)
+
+[Unity 6.3](https://github.com/AkiKurisu/IllusionRP/tree/urp17)
 
 - Unity 6.3 (URP 17.3.0)
 

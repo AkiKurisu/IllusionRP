@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Build;
-using UnityEditor.Build.Reporting;
 using UnityEditor.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -115,13 +114,13 @@ namespace Illusion.Rendering.Editor
         }
     }
 
-    internal sealed class IllusionShaderBuildPreprocessor : IPreprocessBuildWithReport
+    internal sealed class IllusionShaderBuildPreprocessor : IPreprocessBuildWithContext
     {
         public int callbackOrder => -99;
 
-        public void OnPreprocessBuild(BuildReport report)
+        public void OnPreprocessBuild(BuildCallbackContext context)
         {
-            ShaderBuildPreprocessor.Gather(report.summary.platform);
+            ShaderBuildPreprocessor.Gather(context.Report.summary.platform);
         }
     }
 
@@ -158,7 +157,7 @@ namespace Illusion.Rendering.Editor
 
         private static void GatherCore(BuildTarget target)
         {
-            UrpBuildPreprocessor.GatherShaderFeatures(Debug.isDebugBuild);
+            UrpBuildPreprocessor.GatherShaderFeatures();
             var rendererFeatures = new List<ShaderFeatures>();
             var urpKeywordStates = new List<UrpKeywordState>();
             var featureAssets = new HashSet<IllusionRendererFeature>();
@@ -213,6 +212,9 @@ namespace Illusion.Rendering.Editor
 
                             foreach (ScriptableRendererFeature feature in rendererData.rendererFeatures)
                             {
+                                if (feature is ScreenSpaceAmbientOcclusion && feature.isActive)
+                                    rendererCapabilities |= ShaderFeatures.UnmanagedScreenSpaceOcclusion;
+
                                 if (feature is not IllusionRendererFeature candidate)
                                     continue;
                                 illusionFeature = candidate;

@@ -28,10 +28,6 @@ namespace UnityEngine.Rendering.Universal
         
         private static FieldInfo _activeRenderPassQueueFieldInfo;
         
-        private static FieldInfo _postProcessPassFieldInfo;
-
-        private static FieldInfo _postProcessMaterialsFieldInfo;
-
         /// <summary>
         /// Get UniversalRenderer depth texture that actually written to.
         /// </summary>
@@ -197,15 +193,10 @@ namespace UnityEngine.Rendering.Universal
         /// <returns></returns>
         public static Shader GetUberPostShader(ScriptableRenderer sr)
         {
-            if (sr is not UniversalRenderer universalRenderer) return null;
-            _postProcessPassFieldInfo ??= typeof(UniversalRenderer).GetField("m_PostProcessPassRenderGraph",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            _postProcessMaterialsFieldInfo ??= typeof(PostProcessPassRenderGraph).GetField("m_Materials",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            var postProcessPass = _postProcessPassFieldInfo?.GetValue(universalRenderer);
-            if (postProcessPass == null) return null;
-            var materials = _postProcessMaterialsFieldInfo?.GetValue(postProcessPass) as PostProcessMaterialLibrary;
-            return materials?.uber ? materials.uber.shader : null;
+            if (sr is not UniversalRenderer renderer || !renderer.postProcessEnabled) return null;
+            var data = GetRendererData(UniversalRenderPipeline.asset, renderer) as UniversalRendererData;
+            var shader = data?.postProcessData?.shaders?.uberPostPS;
+            return shader && shader.isSupported ? shader : null;
         }
 
         /// <summary>
@@ -228,6 +219,28 @@ namespace UnityEngine.Rendering.Universal
             }
 
             return null;
+        }
+
+        internal static Upscaling GetUpscaling() => UniversalRenderPipeline.upscaling;
+
+        internal static bool SelectsUpscaler(UniversalRenderPipelineAsset asset, string upscalerId)
+        {
+            var upscaling = UniversalRenderPipeline.upscaling;
+            if (upscaling == null || asset.scalingMode != ScalingMode.Upscaling) return false;
+            var priority = asset.upscalerPriority;
+            for (int i = 0; i < priority.Count; i++)
+            {
+                if (upscaling.GetIUpscalerById(priority[i].upscalerId) is { isSupportedOnDevice: true })
+                    return priority[i].upscalerId == upscalerId;
+            }
+
+            return false;
+        }
+
+        internal static void SelectFallbackUpscaler(UniversalRenderPipelineAsset asset, string excludedUpscalerId)
+        {
+            UniversalRenderPipeline.upscaling.SetActiveUpscalerToFirstSupported(
+                System.Array.FindAll(asset.GetUpscalerPriorityIds(), id => id != excludedUpscalerId));
         }
 
         internal static void ConfigureOffscreenCapture(in CameraData data)
