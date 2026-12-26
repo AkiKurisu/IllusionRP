@@ -31,12 +31,6 @@ namespace Illusion.Rendering
         internal PrefilterMode screenSpaceOcclusionPrefilterMode = PrefilterMode.Select;
 
         // ReSharper disable once UnusedMember.Local
-        // Override priority in UniversalRenderPipelinePrefitering
-        // Prefer Depth Normal, see GroundTruthAmbientOcclusion.cs
-        [SelectIf(true, overridePriority: true, keywordNames: ScreenSpaceAmbientOcclusionKeywords.k_SourceDepthNormalsKeyword)]
-        private const bool RequiresScreenSpaceOcclusionDepthNormals = true;
-        
-        // ReSharper disable once UnusedMember.Local
         [SelectIf(true, keywordNames: new [] {"", IllusionShaderKeywords._ILLUSION_RENDER_PASS_ENABLED})]
         private const bool RequiresNativeRenderPass = true;
         

@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Restore per-pass CPU and GPU timings in the Rendering Debugger on Unity 6.7.
 - Correct RTGI light sampling and radiance cache updates when local light feedback is unavailable.
 - Defer ray tracing plugin updates requested during Play Mode until the Editor returns to Edit Mode.
+- Keep the depth source variants of URP ambient occlusion that Volumes can select at runtime.
 - Prevent color banding on near-black backgrounds with DLSS Super Resolution.
 - Keep the camera alpha unchanged when blending convolution bloom.
 - Rebuild shaders cached by Unity content builds when the IllusionRP variant stripping policy changes.
