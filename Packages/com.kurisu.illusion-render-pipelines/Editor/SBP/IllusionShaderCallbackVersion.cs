@@ -6,9 +6,7 @@ using UnityEngine;
 
 namespace Illusion.Rendering.Editor
 {
-    // The Scriptable Build Pipeline and Unity's content build each cache processed shaders by their own attribute.
     [VersionedCallback(IllusionShaderBuildScope.PolicyVersion)]
-    [BuildCallbackVersion(IllusionShaderBuildScope.PolicyVersion)]
     internal sealed class IllusionShaderCallbackVersion : IPreprocessShaders, IPreprocessComputeShaders
     {
         public int callbackOrder => 100;
