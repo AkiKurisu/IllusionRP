@@ -93,7 +93,9 @@ namespace Illusion.Rendering.PathTracing
                 Targets[sourceTarget] = target;
             }
             int hash = HashCode.Combine(Lights.Count, DistantLights.Count, Targets.Count);
-            foreach (var distant in DistantLights) hash = HashCode.Combine(hash, distant);
+            // The default struct hash ignores the order of the axes, so some rotations would not change it.
+            foreach (var distant in DistantLights)
+                hash = HashCode.Combine(hash, distant.Forward, distant.Right, distant.Up, distant.Color, distant.AngularDiameter, distant.TargetIndex);
             foreach (var target in Targets) hash = HashCode.Combine(hash, target);
             for (int i = 0; i < Lights.Count; i++) hash = HashCode.Combine(hash, LightIds[i], Lights[i], LightsEx[i]);
             foreach (var rectangle in _rectangles)
