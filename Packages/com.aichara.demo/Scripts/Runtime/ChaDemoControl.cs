@@ -98,10 +98,9 @@ namespace AIChara
                     return lastReport;
                 }
 
-                string catalogPath = Path.Combine(contentPath, $"catalog{ResourceSystem.GetCatalogExtension()}");
-                if (!File.Exists(catalogPath))
+                if (!ResourceSystem.CatalogExists(contentPath))
                 {
-                    lastReport.AddError($"Content catalog not found: {catalogPath}");
+                    lastReport.AddError($"Content catalog not found: {contentPath}");
                     lastReport.Complete();
                     return lastReport;
                 }
@@ -164,10 +163,9 @@ namespace AIChara
             }
             else
             {
-                string catalogPath = Path.Combine(contentPath, $"catalog{ResourceSystem.GetCatalogExtension()}");
-                if (!File.Exists(catalogPath))
+                if (!ResourceSystem.CatalogExists(contentPath))
                 {
-                    lastReport.AddError($"Content catalog not found: {catalogPath}");
+                    lastReport.AddError($"Content catalog not found: {contentPath}");
                 }
             }
 

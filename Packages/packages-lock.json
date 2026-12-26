@@ -27,7 +27,7 @@
       "hash": "acc1c7bc9ea34c33b830e40316fca52553878d29"
     },
     "com.kurisu.ceres": {
-      "version": "https://github.com/AkiKurisu/Ceres.git?path=Packages/com.kurisu.ceres#7698c333b7c2bb6edfd27d1391dbca46502c7ae9",
+      "version": "https://github.com/AkiKurisu/Ceres.git?path=Packages/com.kurisu.ceres#e50ffef0a24a99c14f2602125aa2ca0b2c2c4b68",
       "depth": 0,
       "source": "git",
       "dependencies": {
@@ -39,7 +39,7 @@
         "com.unity.nuget.newtonsoft-json": "3.2.1",
         "com.unity.nuget.mono-cecil": "1.11.4"
       },
-      "hash": "7698c333b7c2bb6edfd27d1391dbca46502c7ae9"
+      "hash": "e50ffef0a24a99c14f2602125aa2ca0b2c2c4b68"
     },
     "com.kurisu.illusion-render-pipelines": {
       "version": "file:com.kurisu.illusion-render-pipelines",

@@ -1,0 +1,47 @@
+{
+    "schemaVersion": 1,
+    "buildId": "13a9709843706ac148eed80aa8d5b5da3850c24f19aecf13ddd65288006af06c",
+    "directoryId": "f1b70f4800531e9fa2a473af8b126365",
+    "package": true,
+    "directory": "content",
+    "buildManifestHash": "956932f7482c44fba182e545f712145a",
+    "catalog": "catalog.bin",
+    "catalogSha256": "ae8ca94cc01cda91b0979625f58327d333c3c837b521befe6a178c9a016820d2",
+    "archives": [
+        {
+            "name": "content0.archive",
+            "size": 9255296,
+            "sha256": "095dc3830355db0591ddee029412183d295a92b9756c966bcb77943388d9a146"
+        },
+        {
+            "name": "content1.archive",
+            "size": 19020720,
+            "sha256": "c3c2e7057882eaf92a172b329014f8807b9104d8bc0050a43cd06183a1078c1b"
+        },
+        {
+            "name": "content2.archive",
+            "size": 47842672,
+            "sha256": "7f02cfa281c59aad4e1075a48854454125ef9e593563587e1ae6620d956692d6"
+        },
+        {
+            "name": "content3.archive",
+            "size": 12843360,
+            "sha256": "dd98e0328d15cd422a9e6dcd0c3d393f34e8aabc4efa8edb4befc3ee3cb35880"
+        },
+        {
+            "name": "content4.archive",
+            "size": 10224176,
+            "sha256": "1bf2c6b90c8a5cdad71a38262ed33f5918748e7e2874b25b91de17183db940d6"
+        },
+        {
+            "name": "content5.archive",
+            "size": 14102480,
+            "sha256": "a65f309c25d7958c896e559d99b4a98ae5c91d67d72e804e87c4d94f7c121305"
+        },
+        {
+            "name": "content6.archive",
+            "size": 4158192,
+            "sha256": "944da7ce48bba242fba4fd2d99c307bdfe164f54f6732592e03b9f8581ce39d7"
+        }
+    ]
+}

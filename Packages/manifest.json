@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.kurisu.ceres": "https://github.com/AkiKurisu/Ceres.git?path=Packages/com.kurisu.ceres#7698c333b7c2bb6edfd27d1391dbca46502c7ae9",
+    "com.kurisu.ceres": "https://github.com/AkiKurisu/Ceres.git?path=Packages/com.kurisu.ceres#e50ffef0a24a99c14f2602125aa2ca0b2c2c4b68",
     "nuget-packages": "file:nuget-packages",
     "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask",
     "com.github-glitchenzo.nugetforunity": "https://github.com/GlitchEnzo/NuGetForUnity.git?path=/src/NuGetForUnity",
