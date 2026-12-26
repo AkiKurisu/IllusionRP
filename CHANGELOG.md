@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+
+- Turn DLSS Super Resolution off or override its quality at runtime with `r.dlss` and `r.dlss.quality`, without changing the pipeline asset. `DLSSSuperResolution.IsAvailable` tells settings UI whether the pipeline asset selects it on the current device.
+
 ### Changed
 
 - IllusionRP and UnityRHI now require Unity 6.7 and URP 17.7. The sample project uses Addressables 4.2 and requires new binary catalogs for content built with Addressables 2.9.
@@ -23,6 +27,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Restore per-pass CPU and GPU timings in the Rendering Debugger on Unity 6.7.
 - Correct RTGI light sampling and radiance cache updates when local light feedback is unavailable.
 - Defer ray tracing plugin updates requested during Play Mode until the Editor returns to Edit Mode.
+- Prevent color banding on near-black backgrounds with DLSS Super Resolution.
+- Keep the camera alpha unchanged when blending convolution bloom.
+- Rebuild shaders cached by Unity content builds when the IllusionRP variant stripping policy changes.
 
 ## [1.4.6] - 2026-12-20
 

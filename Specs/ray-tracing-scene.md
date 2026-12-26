@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.6 |
+| Version | 1.5.0 |
 | Status | Living |
 | Date | 2026-12-25 |
 | Related Specs | [Path Tracing](path-tracing.md), [Inline Ray Tracing](inline-ray-tracing.md), [Ray Traced Global Illumination](ray-traced-global-illumination.md), [Area Lights](area-lights.md), [Render Resources](render-resources.md), [Shader Variant Stripping](shader-variant-stripping.md) |
