@@ -100,6 +100,6 @@ namespace UnityRhi.Nrd
     {
         public ResourceType     type;
         public IntPtr           texture;
-        public NriResourceState state;
+        [NonSerialized] public NriResourceState state;
     }
 }

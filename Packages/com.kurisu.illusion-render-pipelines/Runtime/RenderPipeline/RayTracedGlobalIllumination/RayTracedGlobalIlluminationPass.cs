@@ -553,7 +553,7 @@ namespace Illusion.Rendering
                 return;
             }
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEBUG || UNITY_EDITOR
             var debugView = IllusionRuntimeRenderingConfig.Get().RayTracedGlobalIlluminationDebugView;
             if (radianceCache && debugView != RayTracedGIDebugView.None)
                 _rendererData.RayTracedGIDebugTexture = RecordCacheDebug(renderGraph, context, constants.View, resourceData.cameraNormalsTexture,
@@ -750,7 +750,7 @@ namespace Illusion.Rendering
             context.EndFrame(constants.View);
         }
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEBUG || UNITY_EDITOR
         private TextureHandle RecordCacheDebug(RenderGraph renderGraph, RayTracedGlobalIlluminationContext context, RayTracedGIView view,
             TextureHandle normals, RayTracedGIDebugView debugView, int width, int height)
         {

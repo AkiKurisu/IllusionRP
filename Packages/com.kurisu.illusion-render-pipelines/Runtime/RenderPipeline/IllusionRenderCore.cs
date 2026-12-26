@@ -35,7 +35,7 @@ namespace Illusion.Rendering
 
         public const string UberPost = "Hidden/UberPost";
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEBUG || UNITY_EDITOR
         internal const string DebugExposure = "Hidden/DebugExposure";
         
         internal const string DebugMotionVectors = "Hidden/DebugMotionVectors";
