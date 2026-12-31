@@ -225,24 +225,22 @@ namespace UnityEngine.Rendering.Universal
 
         internal static Upscaling GetUpscaling() => UniversalRenderPipeline.upscaling;
 
-        internal static bool SelectsUpscaler(UniversalRenderPipelineAsset asset, string upscalerId)
+        internal static string ResolveUpscaler(string preferredId, string excludedId)
         {
+            var asset = UniversalRenderPipeline.asset;
             var upscaling = UniversalRenderPipeline.upscaling;
-            if (upscaling == null || asset.scalingMode != ScalingMode.Upscaling) return false;
+            if (upscaling == null || asset == null || asset.scalingMode != ScalingMode.Upscaling) return null;
+
+            string first = null;
             var priority = asset.upscalerPriority;
             for (int i = 0; i < priority.Count; i++)
             {
-                if (upscaling.GetIUpscalerById(priority[i].upscalerId) is { isSupportedOnDevice: true })
-                    return priority[i].upscalerId == upscalerId;
+                string id = priority[i].upscalerId;
+                if (id == excludedId || upscaling.GetIUpscalerById(id) is not { isSupportedOnDevice: true }) continue;
+                if (string.IsNullOrEmpty(preferredId) || id == preferredId) return id;
+                first ??= id;
             }
-
-            return false;
-        }
-
-        internal static void SelectFallbackUpscaler(UniversalRenderPipelineAsset asset, string excludedUpscalerId)
-        {
-            UniversalRenderPipeline.upscaling.SetActiveUpscalerToFirstSupported(
-                System.Array.FindAll(asset.GetUpscalerPriorityIds(), id => id != excludedUpscalerId));
+            return first;
         }
 
         internal static bool WillRunTemporalUpscaler(ContextContainer frameData, string upscalerId)

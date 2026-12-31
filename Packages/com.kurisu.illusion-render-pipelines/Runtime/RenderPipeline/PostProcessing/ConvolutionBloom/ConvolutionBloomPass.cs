@@ -214,7 +214,7 @@ namespace Illusion.Rendering.PostProcessing
             bool isIllusionUberPost = IsIllusionUberPost(UniversalRenderingUtility.GetUberPostShader(cameraData.renderer));
 
             // Defer bloom until DLSS resolves the frame so jittered pre-upscale pixels neither enter FFT nor blend before DLSS.
-            if (isIllusionUberPost && UniversalRenderingUtility.WillRunTemporalUpscaler(frameData, DLSSSuperResolution.UpscalerId))
+            if (isIllusionUberPost && UniversalRenderingUtility.WillRunTemporalUpscaler(frameData, UpscalerSelection.DLSS))
             {
                 frameData.GetOrCreate<PostUpscaleRequest>().Set(this, bloomParams);
                 return;

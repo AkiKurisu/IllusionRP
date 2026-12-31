@@ -13,7 +13,7 @@ namespace Illusion.Rendering.UnityRHI
 {
     public sealed class UnityRHIDLSSUpscaler : AbstractUpscaler, IDisposable
     {
-        public const string UpscalerId = DLSSSuperResolution.UpscalerId;
+        public const string UpscalerId = UpscalerSelection.DLSS;
         public const string UpscalerName = "NVIDIA DLSS";
 
         private static readonly int InputColorId = UnityEngine.Shader.PropertyToID("_DlssInputColor");

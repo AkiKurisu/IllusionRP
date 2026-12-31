@@ -99,9 +99,9 @@ namespace Illusion.Rendering
         [ConfigVariable("r.pathtracing")]
         public bool EnablePathTracing { get; set; } = true;
 
-        /// <summary>
-        /// Whether enable DLSS Super Resolution when the pipeline asset selects it.
-        /// </summary>
+        [ConfigVariable("r.upscaler")]
+        public string Upscaler { get; set; } = string.Empty;
+
         [ConfigVariable("r.dlss")]
         public bool EnableDLSSSuperResolution { get; set; } = true;
 
