@@ -569,6 +569,7 @@ namespace Illusion.Rendering
             public readonly PerObjectShadowAtlasState PerObjectShadowAtlas = new();
             public ScreenSpaceReflectionHistoryState ScreenSpaceReflection =
                 new ScreenSpaceReflectionHistoryState { CurrentAlgorithm = ScreenSpaceReflectionAlgorithm.Approximation };
+            public readonly VolumetricFogHistoryState VolumetricFogHistory = new();
 
             public void BeginFrame()
             {
@@ -587,10 +588,13 @@ namespace Illusion.Rendering
                 ScreenSpaceReflection.AccumulationActiveThisFrame = false;
                 ScreenSpaceReflection.HistoryValidThisFrame = false;
                 ScreenSpaceReflection.HistoryReallocatedThisFrame = false;
+
+                VolumetricFogHistory.BeginFrame();
             }
 
             public void Dispose()
             {
+                VolumetricFogHistory.Dispose();
                 HistoryRTSystem.Dispose();
             }
         }
