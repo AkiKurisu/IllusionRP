@@ -84,7 +84,7 @@ Shader "Hidden/ConvolutionBloom/BrightMask"
                 if (uv.x > 1 || uv.y > 1 || uv.x < 0 || uv.y < 0) return 0;
 
 
-                float2 texelSize = _ScreenSize.zw * 2;
+                float2 texelSize = _BlitTexture_TexelSize.xy * 2;
                 half4 A = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv + texelSize * float2(-1.0, -1.0));
                 half4 B = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv + texelSize * float2(0.0, -1.0));
                 half4 C = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv + texelSize * float2(1.0, -1.0));

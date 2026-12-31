@@ -177,11 +177,62 @@ namespace Illusion.Rendering.PostProcessing
             internal uint ScheduledVersion;
         }
 
+        internal sealed class PostUpscaleRequest : ContextItem
+        {
+            private ConvolutionBloomPass _pass;
+            private ConvolutionBloom _bloomParams;
+
+            internal void Set(ConvolutionBloomPass pass, ConvolutionBloom bloomParams)
+            {
+                _pass = pass;
+                _bloomParams = bloomParams;
+            }
+
+            internal void Execute(RenderGraph renderGraph, TextureHandle resolvedColor)
+            {
+                var pass = _pass;
+                var bloomParams = _bloomParams;
+                Reset();
+                if (pass != null)
+                    pass.RecordBloomPasses(renderGraph, bloomParams, resolvedColor, TextureHandle.nullHandle, compositeInUberPost: true);
+            }
+
+            public override void Reset()
+            {
+                _pass = null;
+                _bloomParams = null;
+            }
+        }
+
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
             var bloomParams = VolumeManager.instance.stack.GetComponent<ConvolutionBloom>();
             if (!bloomParams || !bloomParams.IsActive()) return;
-            
+
+            var resource = frameData.Get<UniversalResourceData>();
+            var cameraData = frameData.Get<UniversalCameraData>();
+            bool isIllusionUberPost = IsIllusionUberPost(UniversalRenderingUtility.GetUberPostShader(cameraData.renderer));
+
+            // Defer bloom until DLSS resolves the frame so jittered pre-upscale pixels neither enter FFT nor blend before DLSS.
+            if (isIllusionUberPost && UniversalRenderingUtility.WillRunTemporalUpscaler(frameData, DLSSSuperResolution.UpscalerId))
+            {
+                frameData.GetOrCreate<PostUpscaleRequest>().Set(this, bloomParams);
+                return;
+            }
+
+            TextureHandle colorTexture = resource.activeColorTexture;
+
+            // Feed bloom with the resolved TAA output so jitter does not reach the kernel, and add it in uber post after TAA.
+            RTHandle taaHistory = null;
+            bool compositeInUberPost = isIllusionUberPost
+                                       && UniversalRenderingUtility.TryGetTemporalAAHistory(cameraData, out taaHistory);
+            TextureHandle bloomSource = compositeInUberPost ? renderGraph.ImportTexture(taaHistory) : colorTexture;
+            RecordBloomPasses(renderGraph, bloomParams, bloomSource, colorTexture, compositeInUberPost);
+        }
+
+        private void RecordBloomPasses(RenderGraph renderGraph, ConvolutionBloom bloomParams,
+            TextureHandle bloomSource, TextureHandle blendDestination, bool compositeInUberPost)
+        {
             float threshold = bloomParams.threshold.value;
             float thresholdKnee = bloomParams.scatter.value;
             float clampMax = bloomParams.clamp.value;
@@ -189,23 +240,14 @@ namespace Illusion.Rendering.PostProcessing
             var fftExtend = bloomParams.fftExtend.value;
             bool highQuality = bloomParams.quality.value == ConvolutionBloomQuality.High;
             if (!bloomParams.disableReadWriteOptimization.value) fftExtend.y = 0;
-            
+
             var otfSettings = ConvolutionBloomOtfSettings.From(bloomParams);
             bool otfReallocated = UpdateRenderTextureSize(bloomParams);
             bool otfResourceCreated = _otf?.rt != null && _otf.rt.IsCreated();
 
-            var resource = frameData.Get<UniversalResourceData>();
-            var cameraData = frameData.Get<UniversalCameraData>();
-            TextureHandle colorTexture = resource.activeColorTexture;
-
-            // Feed bloom with the resolved TAA output so jitter does not reach the kernel, and add it in uber post after TAA.
-            bool compositeInUberPost = UniversalRenderingUtility.TryGetTemporalAAHistory(cameraData, out var taaHistory)
-                                       && IsIllusionUberPost(UniversalRenderingUtility.GetUberPostShader(cameraData.renderer));
-            TextureHandle bloomSource = compositeInUberPost ? renderGraph.ImportTexture(taaHistory) : colorTexture;
-
             // Import the OTF exactly once so RenderGraph can track PSF -> FFT -> convolution dependencies.
             TextureHandle otfHandle = renderGraph.ImportTexture(_otf);
-            
+
             bool updateOtf = _otfState.RequiresUpdate(
                 otfSettings,
                 otfReallocated,
@@ -216,7 +258,7 @@ namespace Illusion.Rendering.PostProcessing
                 uint scheduledVersion = _otfState.ScheduleUpdate();
                 RenderOTFUpdatePass(renderGraph, otfHandle, otfSettings, highQuality, scheduledVersion);
             }
-            
+
             // Import the per-frame FFT target.
             TextureHandle fftTargetHandle = renderGraph.ImportTexture(_fftTarget);
 
@@ -231,7 +273,7 @@ namespace Illusion.Rendering.PostProcessing
             if (compositeInUberPost)
                 RenderUberPostCompositePass(renderGraph, fftTargetHandle, intensity, fftExtend);
             else
-                RenderBloomBlendPass(renderGraph, fftTargetHandle, colorTexture, intensity, fftExtend);
+                RenderBloomBlendPass(renderGraph, fftTargetHandle, blendDestination, intensity, fftExtend);
         }
 
         private bool IsIllusionUberPost(Shader shader)

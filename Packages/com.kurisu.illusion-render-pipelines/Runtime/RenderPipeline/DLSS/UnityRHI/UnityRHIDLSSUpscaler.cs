@@ -5,6 +5,7 @@ using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
+using Illusion.Rendering.PostProcessing;
 using global::UnityRhi;
 using RgTextureDesc = UnityEngine.Rendering.RenderGraphModule.TextureDesc;
 
@@ -235,6 +236,9 @@ namespace Illusion.Rendering.UnityRHI
             }
 
             io.cameraColor = texArray ? xrOutput : lastOutput;
+
+            if (frameData.Contains<ConvolutionBloomPass.PostUpscaleRequest>())
+                frameData.Get<ConvolutionBloomPass.PostUpscaleRequest>().Execute(renderGraph, io.cameraColor);
         }
 
         private bool TryRecordEye(RenderGraph renderGraph, UpscalingIO io,

@@ -170,7 +170,9 @@ namespace UnityEngine.Rendering.Universal
         public static bool TryGetTemporalAAHistory(UniversalCameraData cameraData, out RTHandle history)
         {
             history = null;
-            if (!cameraData.IsTemporalAAEnabled() || cameraData.IsSTPEnabled() || cameraData.taaHistory == null
+            if (!cameraData.IsTemporalAAEnabled() || cameraData.IsSTPEnabled()
+                || UniversalRenderPipeline.upscaling?.activeUpscaler is { isTemporal: true }
+                || cameraData.taaHistory == null
                 || cameraData.taaSettings.resetHistoryFrames != 0)
                 return false;
 
@@ -241,6 +243,32 @@ namespace UnityEngine.Rendering.Universal
         {
             UniversalRenderPipeline.upscaling.SetActiveUpscalerToFirstSupported(
                 System.Array.FindAll(asset.GetUpscalerPriorityIds(), id => id != excludedUpscalerId));
+        }
+
+        internal static bool WillRunTemporalUpscaler(ContextContainer frameData, string upscalerId)
+        {
+            var postProcessingData = frameData.Get<UniversalPostProcessingData>();
+            var upscaler = postProcessingData.activeUpscaler;
+            if (upscaler == null || !upscaler.isTemporal || upscaler.upscalerId != upscalerId || !upscaler.isSupportedOnDevice)
+                return false;
+
+            var cameraData = frameData.Get<UniversalCameraData>();
+            if (!cameraData.postProcessEnabled || cameraData.imageScalingMode != ImageScalingMode.Upscaling)
+                return false;
+            if (cameraData.camera.allowDynamicResolution || cameraData.cameraTargetDescriptor.msaaSamples > 1)
+                return false;
+
+            if (!cameraData.camera.TryGetComponent<UniversalAdditionalCameraData>(out var additionalCameraData)
+                || additionalCameraData.motionVectorsPersistentData == null)
+                return false;
+
+            var resourceData = frameData.Get<UniversalResourceData>();
+            if (!resourceData.motionVectorColor.IsValid())
+                return false;
+            if (!resourceData.cameraDepthTexture.IsValid() && !resourceData.cameraDepth.IsValid())
+                return false;
+
+            return true;
         }
 
         internal static void ConfigureOffscreenCapture(in CameraData data)
