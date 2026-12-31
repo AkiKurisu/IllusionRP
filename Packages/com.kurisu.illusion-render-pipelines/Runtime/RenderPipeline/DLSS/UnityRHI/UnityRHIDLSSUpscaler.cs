@@ -156,11 +156,15 @@ namespace Illusion.Rendering.UnityRHI
 
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
-            if (!CanRun)
-                return;
-
             UpscalingIO io = frameData.Get<UpscalingIO>();
-            if (!io.cameraColor.IsValid() || !io.motionVectorColor.IsValid())
+            RecordUpscale(renderGraph, frameData, io);
+            if (io.cameraColor.IsValid() && frameData.Contains<ConvolutionBloomPass.PostUpscaleRequest>())
+                frameData.Get<ConvolutionBloomPass.PostUpscaleRequest>().Execute(renderGraph, io.cameraColor);
+        }
+
+        private void RecordUpscale(RenderGraph renderGraph, ContextContainer frameData, UpscalingIO io)
+        {
+            if (!CanRun || !io.cameraColor.IsValid() || !io.motionVectorColor.IsValid())
                 return;
 
             TextureHandle sourceDepth = io.cameraDepth;
@@ -236,9 +240,6 @@ namespace Illusion.Rendering.UnityRHI
             }
 
             io.cameraColor = texArray ? xrOutput : lastOutput;
-
-            if (frameData.Contains<ConvolutionBloomPass.PostUpscaleRequest>())
-                frameData.Get<ConvolutionBloomPass.PostUpscaleRequest>().Execute(renderGraph, io.cameraColor);
         }
 
         private bool TryRecordEye(RenderGraph renderGraph, UpscalingIO io,
