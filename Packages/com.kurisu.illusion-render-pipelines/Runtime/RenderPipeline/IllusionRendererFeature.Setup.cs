@@ -47,6 +47,8 @@ namespace Illusion.Rendering
         /// </summary>
         private class SetupPass : ScriptableRenderPass, IDisposable
         {
+            private static readonly GlobalKeyword VolumetricFogKeyword = GlobalKeyword.Create(IllusionShaderKeywords._ILLUSION_VOLUMETRIC_FOG);
+
             private readonly IllusionRendererFeature _rendererFeature;
             
             private readonly IllusionRendererData _rendererData;
@@ -162,6 +164,7 @@ namespace Illusion.Rendering
                         context.cmd.SetGlobalTexture(IllusionShaderProperties._ExposureTexture, data.CurrentExposureTexture);
                         context.cmd.SetGlobalTexture(IllusionShaderProperties._PrevExposureTexture, data.PreviousExposureTexture);
                         data.RendererData.BindAmbientProbe(context.cmd);
+                        context.cmd.DisableKeyword(VolumetricFogKeyword);
                     });
                 }
             }

@@ -25,7 +25,7 @@ The most recently enabled active scene caster supplies the shared anchor. Withou
 
 ## Passes
 
-After transparents and before volumetric fog and automatic exposure, the effect builds a thresholded far-depth mask, blurs it radially and composites it with Screen or Add blending. Thresholding accounts for the exposure already applied to camera color. Blur never drags screen-edge texels into streaks.
+After transparents and before automatic exposure, the effect builds a thresholded far-depth mask, blurs it radially and composites it with Screen or Add blending. Thresholding accounts for the exposure already applied to camera color. Blur never drags screen-edge texels into streaks.
 
 ## Inputs and resources
 

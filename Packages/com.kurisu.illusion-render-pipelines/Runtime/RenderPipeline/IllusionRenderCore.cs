@@ -17,9 +17,7 @@ namespace Illusion.Rendering
 
         public const string WeightedBlendedOITComposite = "Hidden/WeightedBlendedOITComposite";
 
-        public const string DownsampleDepth = "Hidden/DownsampleDepth";
-
-        public const string VolumetricFog = "Hidden/VolumetricFog";
+        public const string ApplyVolumetricFog = "Hidden/Illusion/ApplyVolumetricFog";
 
         public const string SunShafts = "Hidden/SunShafts";
 
@@ -82,6 +80,8 @@ namespace Illusion.Rendering
         public const string AREA_SHADOW_MEDIUM = "AREA_SHADOW_MEDIUM";
 
         public const string AREA_SHADOW_HIGH = "AREA_SHADOW_HIGH";
+
+        public const string _ILLUSION_VOLUMETRIC_FOG = "_ILLUSION_VOLUMETRIC_FOG";
     }
 
     public static class IllusionShaderPasses
@@ -373,6 +373,20 @@ namespace Illusion.Rendering
         // Render screen space reflections for transparent surfaces.
         public const RenderPassEvent TransparentScreenSpaceReflectionPass = RenderPassEvent.AfterRenderingOpaques + 3;
 
+        // =================================== Volumetric Fog ============================================== //
+        public const RenderPassEvent VolumetricFogGlobalsPass = RenderPassEvent.BeforeRenderingShadows;
+
+        public const RenderPassEvent VolumetricFogMaxZPass = RenderPassEvent.AfterRenderingSkybox;
+
+        public const RenderPassEvent VolumetricFogVoxelizationPass = RenderPassEvent.AfterRenderingSkybox + 1;
+
+        public const RenderPassEvent VolumetricFogLightingPass = RenderPassEvent.AfterRenderingSkybox + 2;
+
+        public const RenderPassEvent VolumetricFogFilteringPass = RenderPassEvent.AfterRenderingSkybox + 3;
+
+        public const RenderPassEvent ApplyVolumetricFogPass = RenderPassEvent.AfterRenderingSkybox + 4;
+        // =================================== Volumetric Fog ============================================== //
+
         // ==================================== Transparency =============================================== //
         public const RenderPassEvent OrderIndependentTransparentPass = RenderPassEvent.AfterRenderingTransparents + 1;
 
@@ -389,9 +403,7 @@ namespace Illusion.Rendering
         public const RenderPassEvent PathTracingPass = RenderPassEvent.AfterRenderingTransparents + 6;
 
         // =================================== Post Processing ============================================= //
-        public const RenderPassEvent SunShaftsPass = RenderPassEvent.BeforeRenderingPostProcessing - 4;
-
-        public const RenderPassEvent VolumetricFogPass = RenderPassEvent.BeforeRenderingPostProcessing - 3;
+        public const RenderPassEvent SunShaftsPass = RenderPassEvent.BeforeRenderingPostProcessing - 3;
 
         // Automatic exposure should consider volumetric fog.
         public const RenderPassEvent ExposurePass = RenderPassEvent.BeforeRenderingPostProcessing - 2;

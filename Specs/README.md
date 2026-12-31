@@ -43,6 +43,7 @@ Keep an interface or resource name only when it identifies a necessary integrati
 | [Directional Per-Object Shadows](directional-per-object-shadows.md) | Per-camera directional light authority, the per-object shadow atlas and screen-space shadow consumption. |
 | [Area Lights](area-lights.md) | Rectangle area lights: per-camera producer, shadows, cookies, quality and shadow filtering, disabled state and per-family shading. |
 | [Sun Shafts](sun-shafts.md) | Screen-space sun shafts: scope, Volume, anchor and passes. |
+| [Volumetric Fog](volumetric-fog.md) | Frustum-aligned 3D volumetric fog: stages, lighting, shadows, exposure, per-camera 3D history and transparency. |
 | [World Scale](world-scale.md) | Conversion between logical world lengths and Unity world units. |
 | [Ray Tracing Scene](ray-tracing-scene.md) | The acceleration structure scene shared by path tracing and ray traced global illumination: ownership, participation, updates and lifetime. |
 | [Path Tracing](path-tracing.md) | Reference and Realtime modes, Unity material evaluation, IllusionRP scattering models and RTXPT integration. |

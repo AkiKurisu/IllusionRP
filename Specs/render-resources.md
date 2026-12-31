@@ -61,7 +61,7 @@ Every producer and consumer declares actual texture, attachment, buffer and rend
 
 Publication, history writes and other externally visible effects must survive graph culling. Multi-step effects pass their outputs through a declared dependency chain; global state does not substitute for ordering or synchronization.
 
-When subpixel morphological antialiasing is selected, the color published by volumetric fog must support the attachment properties used to derive its stencil target. The fog's internal compute work remains independent of this output requirement.
+Volumetric fog composites onto the active camera color attachment in place, preserving subpixel morphological antialiasing stencil compatibility while keeping internal 3D compute work decoupled from the screen target.
 
 ## Disabled state
 
@@ -71,7 +71,7 @@ Reflection cameras do not build an opaque depth pyramid. They skip screen-space 
 
 ## History
 
-Color, exposure, SSR, SSGI, ray traced global illumination, depth/normal and screen-space shadow histories are isolated per camera. Each consumer owns readiness, reprojection validity and invalidation on allocation, camera cuts, skipped work or incompatible configuration.
+Color, exposure, SSR, SSGI, ray traced global illumination, depth/normal, screen-space shadow and 3D volumetric fog histories are isolated per camera. Each consumer owns readiness, reprojection validity and invalidation on allocation, camera cuts, skipped work or incompatible configuration.
 
 History sizing follows the camera target; shrinking resets storage to the new size. Frame-local readiness is reset without pretending persistent contents are newly produced. First-frame and post-processing resets cannot reproject through an unrelated previous camera state. Sampling must not introduce read-write feedback within a frame.
 

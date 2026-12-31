@@ -24,8 +24,6 @@ MonoBehaviour:
   - {fileID: 4800000, guid: dc78b3fd48a24baf89c5ab2a5773676f, type: 3}
   - {fileID: 4800000, guid: 69354f209bc80584c956bc3727e37b56, type: 3}
   - {fileID: 4800000, guid: 5a69d8b5a54ee45288f7b4c341cc2715, type: 3}
-  - {fileID: 4800000, guid: cffeaeec0396a2c4dad475266cc8dfeb, type: 3}
-  - {fileID: 4800000, guid: 08f816187f9af0244a95556ee0cab83f, type: 3}
   - {fileID: 4800000, guid: 4535befa9d424751b35d3ffeadf518c2, type: 3}
   - {fileID: 4800000, guid: 209b39890caf4135a5a7c6415db417b3, type: 3}
   - {fileID: 4800000, guid: 845b1a39304bb9440a615e2362049927, type: 3}
@@ -36,6 +34,7 @@ MonoBehaviour:
   wetSurfaceMaskShader: {fileID: 4800000, guid: 2cf9b07a3bdf4a7c916662cc57d81885, type: 3}
   wetSurfaceBlurNormalsShader: {fileID: 4800000, guid: a0daef4086fc4367bb61798faefc5a36, type: 3}
   wetSurfaceSmoothnessShader: {fileID: 4800000, guid: 91a1584b9b8e448b85bc110e56016639, type: 3}
+  applyVolumetricFogShader: {fileID: 4800000, guid: 02804468cd084a7c885026105cd52889, type: 3}
   wetSurfaceBlueNoise: {fileID: 2800000, guid: ef935f144fe14c57a17bcfb739c25b8f, type: 3}
   pathTracingRealtimeCS: {fileID: 7200000, guid: ef2c19ecb7c2f3344a15560118a57be3, type: 3}
   pathTracingMotionCS: {fileID: 7200000, guid: c85e00506dd217f4b84ec5f27c264373, type: 3}
@@ -80,9 +79,10 @@ MonoBehaviour:
   prtProbeRelightCS: {fileID: 7200000, guid: c4e4013646393af4b8004d205e0be036, type: 3}
   prtBakeTraceRS: {fileID: 4807578003741378534, guid: 3f6a1c9e2b7d4e58a0c4d2f1e8b93a71, type: 3}
   reflectionProbeSampleCS: {fileID: 7200000, guid: 3059759fa8654864926090e1c50cdca9, type: 3}
-  volumetricFogRaymarchCS: {fileID: 7200000, guid: fc93eaa800b54824f90d9d95933259bd, type: 3}
-  volumetricFogBlurCS: {fileID: 7200000, guid: fec63be0d22958f4db7201d00e26e8f4, type: 3}
-  volumetricFogUpsampleCS: {fileID: 7200000, guid: 789dabe8cf714997ba9e7e5be4195a59, type: 3}
+  volumetricFogMaxZCS: {fileID: 7200000, guid: 62dea5c11f0c40a7a9fe3e94627de1bf, type: 3}
+  volumetricFogVoxelizationCS: {fileID: 7200000, guid: 518d86b042d346c0b1822f248572bdea, type: 3}
+  volumetricFogLightingCS: {fileID: 7200000, guid: 2e6c51641c8547788868e2474365ea85, type: 3}
+  volumetricFogFilteringCS: {fileID: 7200000, guid: dab0903439d949f6bba6263c86db0a78, type: 3}
   exposureCS: {fileID: 7200000, guid: ed9fcf0a808091d40914c660869ac07a, type: 3}
   histogramExposureCS: {fileID: 7200000, guid: 7aacc3bb516354e45b576942fd27006e, type: 3}
   debugImageHistogramCS: {fileID: 7200000, guid: 88871c6508434b5eacce624ded7c1ba0, type: 3}

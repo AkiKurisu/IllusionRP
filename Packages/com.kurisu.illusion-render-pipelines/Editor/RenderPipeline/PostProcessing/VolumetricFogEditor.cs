@@ -1,126 +1,115 @@
-// Reference: https://github.com/CristianQiu/Unity-URP-Volumetric-Light
-
 using UnityEditor;
 using UnityEditor.Rendering;
 using Illusion.Rendering.PostProcessing;
 
 namespace Illusion.Rendering.Editor
 {
-	/// <summary>
-	/// Custom editor for the volumetric fog volume component.
-	/// </summary>
-	[CustomEditor(typeof(VolumetricFog))]
-	public sealed class VolumetricFogEditor : VolumeComponentEditor
-	{
-		#region Private Attributes
+    [CustomEditor(typeof(VolumetricFog))]
+    public sealed class VolumetricFogEditor : VolumeComponentEditor
+    {
+        private SerializedDataParameter _enable;
+        private SerializedDataParameter _albedo;
+        private SerializedDataParameter _densityMode;
+        private SerializedDataParameter _density;
+        private SerializedDataParameter _densityTexture;
+        private SerializedDataParameter _densityTextureTiling;
+        private SerializedDataParameter _baseHeight;
+        private SerializedDataParameter _maximumHeight;
+        private SerializedDataParameter _anisotropy;
 
-		private SerializedDataParameter _distance;
-		private SerializedDataParameter _baseHeight;
-		private SerializedDataParameter _maximumHeight;
+        private SerializedDataParameter _lightFilter;
+        private SerializedDataParameter _enableLightCookies;
+        private SerializedDataParameter _ambientLightMultiplier;
+        private SerializedDataParameter _enableProbeVolumeContribution;
+        private SerializedDataParameter _probeVolumeContributionWeight;
 
-		private SerializedDataParameter _enableGround;
-		private SerializedDataParameter _groundHeight;
+        private SerializedDataParameter _enableAnalyticFallback;
+        private SerializedDataParameter _analyticFogColor;
 
-		private SerializedDataParameter _density;
-		private SerializedDataParameter _attenuationDistance;
-		
-		private SerializedDataParameter _enableProbeVolumeContribution;
-		private SerializedDataParameter _probeVolumeContributionWeight;
+        private SerializedDataParameter _distance;
+        private SerializedDataParameter _denoisingMode;
+        private SerializedDataParameter _screenResolutionPercentage;
+        private SerializedDataParameter _sliceCount;
+        private SerializedDataParameter _sliceDistributionUniformity;
+        private SerializedDataParameter _densityCutoff;
+        private SerializedDataParameter _shadowViewBias;
 
-		private SerializedDataParameter _enableMainLightContribution;
-		private SerializedDataParameter _anisotropy;
-		private SerializedDataParameter _scattering;
-		private SerializedDataParameter _tint;
+        public override void OnEnable()
+        {
+            PropertyFetcher<VolumetricFog> pf = new PropertyFetcher<VolumetricFog>(serializedObject);
 
-		private SerializedDataParameter _enableAdditionalLightsContribution;
+            _enable = Unpack(pf.Find(x => x.enable));
+            _albedo = Unpack(pf.Find(x => x.albedo));
+            _densityMode = Unpack(pf.Find(x => x.densityMode));
+            _density = Unpack(pf.Find(x => x.density));
+            _densityTexture = Unpack(pf.Find(x => x.densityTexture));
+            _densityTextureTiling = Unpack(pf.Find(x => x.densityTextureTiling));
+            _baseHeight = Unpack(pf.Find(x => x.baseHeight));
+            _maximumHeight = Unpack(pf.Find(x => x.maximumHeight));
+            _anisotropy = Unpack(pf.Find(x => x.anisotropy));
 
-		private SerializedDataParameter _maxSteps;
-		private SerializedDataParameter _blurIterations;
-		private SerializedDataParameter _transmittanceThreshold;
-		private SerializedDataParameter _shadingRate;
-		private SerializedDataParameter _enable;
+            _lightFilter = Unpack(pf.Find(x => x.lightFilter));
+            _enableLightCookies = Unpack(pf.Find(x => x.enableLightCookies));
+            _ambientLightMultiplier = Unpack(pf.Find(x => x.ambientLightMultiplier));
+            _enableProbeVolumeContribution = Unpack(pf.Find(x => x.enableProbeVolumeContribution));
+            _probeVolumeContributionWeight = Unpack(pf.Find(x => x.probeVolumeContributionWeight));
 
-		#endregion
+            _enableAnalyticFallback = Unpack(pf.Find(x => x.enableAnalyticFallback));
+            _analyticFogColor = Unpack(pf.Find(x => x.analyticFogColor));
 
-		#region VolumeComponentEditor Methods
+            _distance = Unpack(pf.Find(x => x.distance));
+            _denoisingMode = Unpack(pf.Find(x => x.denoisingMode));
+            _screenResolutionPercentage = Unpack(pf.Find(x => x.screenResolutionPercentage));
+            _sliceCount = Unpack(pf.Find(x => x.sliceCount));
+            _sliceDistributionUniformity = Unpack(pf.Find(x => x.sliceDistributionUniformity));
+            _densityCutoff = Unpack(pf.Find(x => x.densityCutoff));
+            _shadowViewBias = Unpack(pf.Find(x => x.shadowViewBias));
+        }
 
-		/// <summary>
-		/// <inheritdoc/>
-		/// </summary>
-		public override void OnEnable()
-		{
-			PropertyFetcher<VolumetricFog> pf =
-				new PropertyFetcher<VolumetricFog>(serializedObject);
+        public override void OnInspectorGUI()
+        {
+            var mode = (VolumetricFogDensityMode)_densityMode.value.intValue;
+            bool enabledProbeVolume = _enableProbeVolumeContribution.overrideState.boolValue && _enableProbeVolumeContribution.value.boolValue;
+            bool enabledAnalytic = _enableAnalyticFallback.overrideState.boolValue && _enableAnalyticFallback.value.boolValue;
 
-			_distance = Unpack(pf.Find(x => x.distance));
-			_baseHeight = Unpack(pf.Find(x => x.baseHeight));
-			_maximumHeight = Unpack(pf.Find(x => x.maximumHeight));
+            PropertyField(_enable);
+            PropertyField(_albedo);
+            PropertyField(_densityMode);
+            PropertyField(_density);
 
-			_enableGround = Unpack(pf.Find(x => x.enableGround));
-			_groundHeight = Unpack(pf.Find(x => x.groundHeight));
+            if (mode == VolumetricFogDensityMode.Texture)
+            {
+                PropertyField(_densityTexture);
+                PropertyField(_densityTextureTiling);
+            }
 
-			_density = Unpack(pf.Find(x => x.density));
-			_attenuationDistance = Unpack(pf.Find(x => x.attenuationDistance));
-			
-			_enableProbeVolumeContribution = Unpack(pf.Find(x => x.enableProbeVolumeContribution));
-			_probeVolumeContributionWeight = Unpack(pf.Find(x => x.probeVolumeContributionWeight));
+            if (mode != VolumetricFogDensityMode.Constant)
+            {
+                PropertyField(_baseHeight);
+                PropertyField(_maximumHeight);
+            }
 
-			_enableMainLightContribution = Unpack(pf.Find(x => x.enableMainLightContribution));
-			_anisotropy = Unpack(pf.Find(x => x.anisotropy));
-			_scattering = Unpack(pf.Find(x => x.scattering));
-			_tint = Unpack(pf.Find(x => x.tint));
+            PropertyField(_anisotropy);
 
-			_enableAdditionalLightsContribution = Unpack(pf.Find(x => x.enableAdditionalLightsContribution));
+            PropertyField(_lightFilter);
+            PropertyField(_enableLightCookies);
+            PropertyField(_ambientLightMultiplier);
 
-			_maxSteps = Unpack(pf.Find(x => x.maxSteps));
-			_blurIterations = Unpack(pf.Find(x => x.blurIterations));
-			_transmittanceThreshold = Unpack(pf.Find(x => x.transmittanceThreshold));
-			_shadingRate = Unpack(pf.Find(x => x.shadingRate));
-			_enable = Unpack(pf.Find(x => x.enable));
-		}
+            PropertyField(_enableProbeVolumeContribution);
+            if (enabledProbeVolume)
+                PropertyField(_probeVolumeContributionWeight);
 
-		/// <summary>
-		/// <inheritdoc/>
-		/// </summary>
-		public override void OnInspectorGUI()
-		{
-			bool enabledGround = _enableGround.overrideState.boolValue && _enableGround.value.boolValue;
-			bool enabledMainLightContribution = _enableMainLightContribution.overrideState.boolValue &&
-												_enableMainLightContribution.value.boolValue;
+            PropertyField(_enableAnalyticFallback);
+            if (enabledAnalytic)
+                PropertyField(_analyticFogColor);
 
-			PropertyField(_enable);
-			PropertyField(_distance);
-			PropertyField(_baseHeight);
-			PropertyField(_maximumHeight);
-
-			PropertyField(_enableGround);
-			if (enabledGround)
-				PropertyField(_groundHeight);
-
-			PropertyField(_density);
-			PropertyField(_attenuationDistance);
-			
-			bool enabledAPVContribution = _enableProbeVolumeContribution.overrideState.boolValue && _enableProbeVolumeContribution.value.boolValue;
-			PropertyField(_enableProbeVolumeContribution);
-			if (enabledAPVContribution)
-				PropertyField(_probeVolumeContributionWeight);
-
-			PropertyField(_enableMainLightContribution);
-			if (enabledMainLightContribution)
-			{
-				PropertyField(_anisotropy);
-				PropertyField(_scattering);
-				PropertyField(_tint);
-			}
-
-			PropertyField(_enableAdditionalLightsContribution);
-
-			PropertyField(_maxSteps);
-			PropertyField(_blurIterations);
-			PropertyField(_transmittanceThreshold);
-			PropertyField(_shadingRate);
-		}
-
-		#endregion
-	}
+            PropertyField(_distance);
+            PropertyField(_denoisingMode);
+            PropertyField(_screenResolutionPercentage);
+            PropertyField(_sliceCount);
+            PropertyField(_sliceDistributionUniformity);
+            PropertyField(_densityCutoff);
+            PropertyField(_shadowViewBias);
+        }
+    }
 }
