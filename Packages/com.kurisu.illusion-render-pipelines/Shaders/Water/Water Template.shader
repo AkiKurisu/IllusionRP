@@ -129,8 +129,13 @@ Shader /*ase_name*/ "Hidden/Universal/Water" /*end*/
 				Multiply:SetPropertyOnPass:Forward:BlendRGB,DstColor,Zero
 				Alpha,Premultiply,Additive:SetPropertyOnPass:Forward:BlendAlpha,One,OneMinusSrcAlpha
 				Multiply:SetPropertyOnPass:Forward:BlendAlpha,One,Zero
+				Alpha:SetDefine:ASE_BLEND_MODE 0
+				Premultiply:SetDefine:ASE_BLEND_MODE 1
+				Additive:SetDefine:ASE_BLEND_MODE 2
+				Multiply:SetDefine:ASE_BLEND_MODE 3
 				disable:SetPropertyOnPass:Forward:BlendRGB,One,Zero
 				disable:SetPropertyOnPass:Forward:BlendAlpha,One,Zero
+				disable:RemoveDefine:ASE_BLEND_MODE
 			Option:Two Sided:On,Cull Back,Cull Front:Cull Back
 				On:SetPropertyOnSubShader:CullMode,Off
 				Cull Back:SetPropertyOnSubShader:CullMode,Back
@@ -628,6 +633,7 @@ Shader /*ase_name*/ "Hidden/Universal/Water" /*end*/
 			#pragma multi_compile_fragment _ _SCREEN_SPACE_GLOBAL_ILLUMINATION
 			#pragma multi_compile_fragment _ _SHADOW_BIAS_FRAGMENT
 			#pragma multi_compile_fragment _ AREA_SHADOW_MEDIUM AREA_SHADOW_HIGH
+			#pragma multi_compile_fragment _ _ILLUSION_VOLUMETRIC_FOG
 			#pragma shader_feature_local_fragment _ _WATER_REFLECTION_LEGACY
 			// @IllusionRP End
 
@@ -662,6 +668,7 @@ Shader /*ase_name*/ "Hidden/Universal/Water" /*end*/
 			#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Texture.hlsl"
 			#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 			#include "Packages/com.kurisu.illusion-render-pipelines/Shaders/Lit/Lighting.hlsl"
+			#include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/VolumetricFog.hlsl"
 			#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Input.hlsl"
 			#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/TextureStack.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
@@ -1220,6 +1227,9 @@ Shader /*ase_name*/ "Hidden/Universal/Water" /*end*/
 				#ifdef _SURFACE_TYPE_TRANSPARENT
 					color.rgb = lerp(SamplePreRefractionColor(ScreenPosNorm.xy), color.rgb, saturate(color.a));
 					color.a = 1.0;
+					#if defined( _ILLUSION_VOLUMETRIC_FOG )
+						color.rgb = IllusionMixVolumetricFog( color.rgb, color.a, 0.0, false, input.positionCS, inputData.positionWS );
+					#endif
 				#endif
 
 				#if defined( ASE_DEPTH_WRITE_ON )

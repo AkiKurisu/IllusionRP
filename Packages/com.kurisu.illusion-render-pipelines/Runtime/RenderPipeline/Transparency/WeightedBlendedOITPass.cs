@@ -4,6 +4,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
+using Illusion.Rendering.VolumetricLighting;
 
 namespace Illusion.Rendering
 {
@@ -104,6 +105,12 @@ namespace Illusion.Rendering
                 builder.SetRenderAttachment(accumulateHandle, 0);
                 builder.SetRenderAttachment(revealageHandle, 1);
                 builder.SetRenderAttachmentDepth(depthTarget);
+                if (frameData.Contains<VolumetricFogFrameData>())
+                {
+                    var fogData = frameData.Get<VolumetricFogFrameData>();
+                    if (fogData.volumetricFogEnabled && fogData.vbuffer.IsValid())
+                        builder.UseTexture(fogData.vbuffer, AccessFlags.Read);
+                }
 
                 passData.CameraData = cameraData;
                 InitRendererLists(frameData, ref passData, renderGraph);

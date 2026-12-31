@@ -6,6 +6,7 @@
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 #endif
 #include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/OIT.hlsl"
+#include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/VolumetricFog.hlsl"
 
 #if FEATURES_PARALLAXMAP
 #define REQUIRES_TANGENT_SPACE_VIEW_DIR_INTERPOLATOR 1
@@ -254,6 +255,9 @@ void LitPassFragment(
 
     half4 color = UniversalFragmentPBR(inputData, surfaceData);
     color.rgb = MixFog(color.rgb, inputData.fogCoord);
+#if defined(_SURFACE_TYPE_TRANSPARENT) && defined(_ILLUSION_VOLUMETRIC_FOG)
+    color.rgb = IllusionMixVolumetricFog(color.rgb, color.a, _Blend, UseAlphaPremultiply(), input.positionCS, inputData.positionWS);
+#endif
     color.a = OutputAlpha(color.a, IsSurfaceTypeTransparent());
 
     outColor = color;
@@ -297,6 +301,9 @@ OITFragmentOutput LitOITPassFragment(Varyings input)
     InitializeBakedGIData(input, inputData);
     
     half4 color = UniversalFragmentPBR(inputData, surfaceData);
+#if defined(_ILLUSION_VOLUMETRIC_FOG)
+    color.rgb = IllusionMixVolumetricFog(color.rgb, color.a, 0.0, false, input.positionCS, inputData.positionWS);
+#endif
     color.rgb *= GetInverseCurrentExposureMultiplier();
     color.rgb = MixFog(color.rgb, inputData.fogCoord);
     
