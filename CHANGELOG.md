@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [1.5.1] - 2026-12-31
 
+### Added
+
+- Select the active upscaler at runtime with `r.upscaler`, falling back to the first supported and allowed entry in the pipeline asset's priority list when empty or unavailable.
+
+### Changed
+
+- Replace `DLSSSuperResolution` with `UpscalerSelection` (`UpscalerSelection.Resolve` and `UpscalerSelection.IsAvailable`) for querying and resolving runtime upscalers.
+
 ### Fixed
 
 - Stop convolution bloom from flickering with DLSS Super Resolution by filtering the upscaled output before color grading.
