@@ -23,27 +23,6 @@
       }
     },
     {
-      "id": "DepthOfField",
-      "data": {
-        "windowsProfile": {
-          "Address": "Assets/Settings/Graphics/Volumes/DepthOfField.asset",
-          "Guid": "aa3bf8356c9235c4ca6951bd54c5f516",
-          "Locked": true
-        },
-        "mobileProfile": {
-          "Address": "Assets/Settings/Graphics/Volumes/DepthOfField.asset",
-          "Guid": "aa3bf8356c9235c4ca6951bd54c5f516",
-          "Locked": true
-        },
-        "consoleProfile": {
-          "Address": "Assets/Settings/Graphics/Volumes/DepthOfField.asset",
-          "Guid": "aa3bf8356c9235c4ca6951bd54c5f516",
-          "Locked": true
-        },
-        "priority": 0
-      }
-    },
-    {
       "id": "MotionBlur",
       "data": {
         "windowsProfile": {

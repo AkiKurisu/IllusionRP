@@ -24,8 +24,7 @@ Material:
   m_Shader: {fileID: 4800000, guid: d5af3609427843b6b186e5f45daa12d8, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords:
-  - _EMISSION
+  m_ValidKeywords: []
   m_InvalidKeywords:
   - _ORDERINDEPENDENT_OFF
   m_LightmapFlags: 1

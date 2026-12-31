@@ -29,10 +29,8 @@ MonoBehaviour:
   m_RenderScale: 1
   m_UpscalingFilter: 0
   m_ScalingMode: 0
-  m_SelectedUpscalerName:
-  m_UpscalerPriority:
-  - upscalerId: unity.auto
-    upscalerName: Auto (Bilinear or Nearest-Neighbor)
+  m_SelectedUpscalerName: 
+  m_UpscalerPriority: []
   m_UpscalerOptions: []
   m_FsrOverrideSharpness: 0
   m_FsrSharpness: 0.92
