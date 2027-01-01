@@ -88,6 +88,9 @@ void ComputeFinalMask(uint3 dispatchThreadId : SV_DispatchThreadID, uint gid : S
 
     uint2 srcSize;
     GET_TEXTURE2D_X_SIZE(_InputTexture, srcSize.x, srcSize.y);
+    if (any(dispatchThreadId.xy >= (srcSize + 1u) / 2u))
+        return;
+
     uint2 srcLimit = srcSize - 1u;
 
     // Upper-left pixel coordinate of quad that this thread will read
@@ -117,6 +120,9 @@ void DilateMask(uint3 dispatchThreadId : SV_DispatchThreadID, uint gid : SV_Grou
 
     uint2 srcSize;
     GET_TEXTURE2D_X_SIZE(_InputTexture, srcSize.x, srcSize.y);
+    if (any(dispatchThreadId.xy >= srcSize))
+        return;
+
     int2 srcLimit = (int2)srcSize;
 
     int2 currentCoord = (int2)dispatchThreadId.xy;

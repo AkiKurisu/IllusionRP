@@ -78,6 +78,7 @@ namespace Illusion.Rendering.VolumetricLighting
         private readonly Vector4[] _additionalLightsVolumetricParams = new Vector4[UniversalRenderPipeline.maxVisibleAdditionalLights];
 
         private RTHandle _mainLightCookieRTHandle;
+        private RTHandle _cookieAtlasBinding;
         private Texture _mainLightCookieSrc;
         private GraphicsBuffer _zeroLightCB;
         private int _zeroLightCBMaxLights;
@@ -128,7 +129,7 @@ namespace Illusion.Rendering.VolumetricLighting
             public int vbufferH;
             public int sliceCount;
             public Vector4 vbufferViewportSize;
-            public float voxelSize;
+            public Vector2 voxelSize;
             public float unitDepthTexelSpacing;
             public Vector4 decodingParams;
             public Vector4 encodingParams;
@@ -156,14 +157,13 @@ namespace Illusion.Rendering.VolumetricLighting
             public int zeroLightCBSizeBytes;
             public int zeroCookieCBSizeBytes;
 
-            public bool sampleCookies;
+            public LightCookieManager cookieManager;
+            public TextureHandle whiteTexture;
             public TextureHandle mainCookieTexture;
             public Matrix4x4 mainCookieWorldToLight;
             public float mainCookieFormat;
             public TextureHandle additionalCookieAtlas;
-            public float additionalCookieFormat;
-            public GraphicsBuffer additionalCookieCB;
-            public int additionalCookieCBSizeBytes;
+            public RTHandle pendingCookieAtlas;
 
             public Vector4 sampleOffset;
             public uint historyIsValid;
@@ -201,6 +201,8 @@ namespace Illusion.Rendering.VolumetricLighting
             _mainLightCookieRTHandle?.Release();
             _mainLightCookieRTHandle = null;
             _mainLightCookieSrc = null;
+            _cookieAtlasBinding?.Release();
+            _cookieAtlasBinding = null;
 
             _zeroLightCB?.Dispose();
             _zeroLightCB = null;
@@ -479,14 +481,13 @@ namespace Illusion.Rendering.VolumetricLighting
             UniversalLightData lightData,
             LightCookieManager cookieManager)
         {
-            var whiteTexture = renderGraph.defaultResources.whiteTexture;
-            bool cookieKeywordEnabled = UniversalVolumetricFogAccess.IsLightCookieKeywordEnabled(cookieManager);
-            passData.sampleCookies = fogData.enableLightCookies && cookieKeywordEnabled;
+            passData.whiteTexture = renderGraph.defaultResources.whiteTexture;
+            passData.cookieManager = fogData.enableLightCookies ? cookieManager : null;
 
             Texture mainCookie = null;
             passData.mainCookieWorldToLight = Matrix4x4.identity;
             passData.mainCookieFormat = LightCookieFormatNone;
-            if (passData.sampleCookies && lightData.mainLightIndex >= 0 && lightData.mainLightIndex < lightData.visibleLights.Length)
+            if (passData.cookieManager != null && lightData.mainLightIndex >= 0 && lightData.mainLightIndex < lightData.visibleLights.Length)
             {
                 var mainLight = lightData.visibleLights[lightData.mainLightIndex];
                 UniversalVolumetricFogAccess.TryGetMainLightCookieData(
@@ -506,29 +507,38 @@ namespace Illusion.Rendering.VolumetricLighting
                     _mainLightCookieSrc = mainCookie;
                 }
                 passData.mainCookieTexture = renderGraph.ImportTexture(_mainLightCookieRTHandle);
+                builder.UseTexture(passData.mainCookieTexture, AccessFlags.Read);
             }
             else
             {
-                passData.mainCookieTexture = whiteTexture;
+                passData.mainCookieTexture = passData.whiteTexture;
             }
 
-            var cookieAtlas = UniversalVolumetricFogAccess.GetAdditionalLightsCookieAtlasTexture(cookieManager);
-            passData.additionalCookieAtlas = cookieAtlas != null ? renderGraph.ImportTexture(cookieAtlas) : whiteTexture;
-            passData.additionalCookieFormat = cookieManager != null ? cookieManager.additionalLightsCookieAtlasFormat : LightCookieFormatNone;
+            builder.UseTexture(passData.whiteTexture, AccessFlags.Read);
 
-            if (passData.sampleCookies
-                && UniversalVolumetricFogAccess.TryGetAdditionalLightsCookieConstantBuffer(cookieManager, out var cookieCB, out int cookieCBBytes))
+            passData.pendingCookieAtlas = null;
+            passData.additionalCookieAtlas = passData.whiteTexture;
+            if (passData.cookieManager == null || passData.additionalLightsCount == 0)
+                return;
+
+            var atlas = UniversalVolumetricFogAccess.GetAdditionalLightsCookieAtlasTexture(cookieManager);
+            if (atlas != null)
             {
-                passData.additionalCookieCB = cookieCB;
-                passData.additionalCookieCBSizeBytes = cookieCBBytes;
+                passData.additionalCookieAtlas = renderGraph.ImportTexture(atlas);
             }
             else
             {
-                passData.additionalCookieCB = null;
-                passData.additionalCookieCBSizeBytes = 0;
+                // URP allocates the first atlas during execution. Import its wrapper now and bind the texture after light setup.
+                _cookieAtlasBinding ??= RTHandles.Alloc(new RenderTargetIdentifier(ShaderIDs._AdditionalLightsCookieAtlasTexture),
+                    "Universal Light Cookie Atlas");
+                passData.pendingCookieAtlas = _cookieAtlasBinding;
+                var asset = UniversalRenderPipeline.asset;
+                var size = asset.additionalLightsCookieResolution;
+                passData.additionalCookieAtlas = renderGraph.ImportTexture(_cookieAtlasBinding, new RenderTargetInfo
+                {
+                    width = size.x, height = size.y, volumeDepth = 1, msaaSamples = 1, format = asset.additionalLightsCookieFormat
+                });
             }
-
-            builder.UseTexture(passData.mainCookieTexture, AccessFlags.Read);
             builder.UseTexture(passData.additionalCookieAtlas, AccessFlags.Read);
         }
 
@@ -564,7 +574,7 @@ namespace Illusion.Rendering.VolumetricLighting
             cmd.SetComputeFloatParam(cs, ShaderIDs._FogAnisotropy, data.fogAnisotropy);
             cmd.SetComputeFloatParam(cs, ShaderIDs._VolumetricLightingExtinctionCutoff, data.extinctionCutoff);
             cmd.SetComputeVectorArrayParam(cs, ShaderIDs._VolumetricAmbientProbe, data.ambientProbe);
-            cmd.SetComputeFloatParam(cs, ShaderIDs._VBufferVoxelSize, data.voxelSize);
+            cmd.SetComputeVectorParam(cs, ShaderIDs._VBufferVoxelSize, data.voxelSize);
             cmd.SetComputeFloatParam(cs, ShaderIDs._VBufferUnitDepthTexelSpacing, data.unitDepthTexelSpacing);
             cmd.SetComputeIntParam(cs, SharedIDs._VBufferSliceCount, data.sliceCount);
             cmd.SetComputeFloatParam(cs, SharedIDs._VBufferRcpSliceCount, 1.0f / data.sliceCount);
@@ -603,14 +613,31 @@ namespace Illusion.Rendering.VolumetricLighting
                 cmd.SetComputeMatrixParam(cs, ShaderIDs.unity_MatrixV, data.viewMatrix);
             }
 
+            var cookieManager = data.cookieManager;
+            bool sampleCookies = UniversalVolumetricFogAccess.IsLightCookieKeywordEnabled(cookieManager);
             cmd.SetComputeTextureParam(cs, kernel, ShaderIDs._MainLightCookieTexture, data.mainCookieTexture);
-            cmd.SetComputeTextureParam(cs, kernel, ShaderIDs._AdditionalLightsCookieAtlasTexture, data.additionalCookieAtlas);
-            cmd.SetComputeMatrixParam(cs, ShaderIDs._MainLightWorldToLight, data.sampleCookies ? data.mainCookieWorldToLight : Matrix4x4.identity);
-            cmd.SetComputeFloatParam(cs, ShaderIDs._MainLightCookieTextureFormat, data.sampleCookies ? data.mainCookieFormat : LightCookieFormatNone);
-            cmd.SetComputeFloatParam(cs, ShaderIDs._AdditionalLightsCookieAtlasTextureFormat, data.sampleCookies ? data.additionalCookieFormat : LightCookieFormatNone);
+            cmd.SetComputeMatrixParam(cs, ShaderIDs._MainLightWorldToLight, data.mainCookieWorldToLight);
+            cmd.SetComputeFloatParam(cs, ShaderIDs._MainLightCookieTextureFormat, sampleCookies ? data.mainCookieFormat : LightCookieFormatNone);
 
-            GraphicsBuffer cookieCB = data.sampleCookies && data.additionalCookieCB != null ? data.additionalCookieCB : data.zeroLightCB;
-            int cookieCBBytes = data.sampleCookies && data.additionalCookieCB != null ? data.additionalCookieCBSizeBytes : data.zeroCookieCBSizeBytes;
+            var atlas = data.whiteTexture;
+            float format = LightCookieFormatNone;
+            GraphicsBuffer cookieCB = data.zeroLightCB;
+            int cookieCBBytes = data.zeroCookieCBSizeBytes;
+            if (sampleCookies && data.additionalLightsCount > 0
+                && UniversalVolumetricFogAccess.TryGetAdditionalLightsCookieConstantBuffer(cookieManager, out var buffer, out int size))
+            {
+                if (data.pendingCookieAtlas != null)
+                {
+                    var currentAtlas = UniversalVolumetricFogAccess.GetAdditionalLightsCookieAtlasTexture(cookieManager);
+                    RTHandleStaticHelpers.SetRTHandleUserManagedWrapper(ref data.pendingCookieAtlas, currentAtlas.nameID);
+                }
+                atlas = data.additionalCookieAtlas;
+                format = cookieManager.additionalLightsCookieAtlasFormat;
+                cookieCB = buffer;
+                cookieCBBytes = size;
+            }
+            cmd.SetComputeTextureParam(cs, kernel, ShaderIDs._AdditionalLightsCookieAtlasTexture, atlas);
+            cmd.SetComputeFloatParam(cs, ShaderIDs._AdditionalLightsCookieAtlasTextureFormat, format);
             cmd.SetComputeConstantBufferParam(cs, ShaderIDs.LightCookies, cookieCB, 0, cookieCBBytes);
 
             if (data.enableReprojection)

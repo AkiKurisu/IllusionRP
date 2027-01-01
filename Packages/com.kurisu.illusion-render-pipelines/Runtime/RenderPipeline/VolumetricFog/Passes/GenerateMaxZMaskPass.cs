@@ -148,14 +148,13 @@ namespace Illusion.Rendering.VolumetricLighting
 
                     cmd.SetComputeTextureParam(cs, data.finalMaskKernel, ShaderIDs._InputTexture, data.maxZ8xBuffer);
                     cmd.SetComputeTextureParam(cs, data.finalMaskKernel, ShaderIDs._OutputTexture, data.maxZBuffer);
-                    cmd.DispatchCompute(cs, data.finalMaskKernel, data.finalMaskW, data.finalMaskH, data.viewCount);
+                    int dispatchX = CoreUtils.DivRoundUp(data.finalMaskW, 8);
+                    int dispatchY = CoreUtils.DivRoundUp(data.finalMaskH, 8);
+                    cmd.DispatchCompute(cs, data.finalMaskKernel, dispatchX, dispatchY, data.viewCount);
 
                     cmd.SetComputeTextureParam(cs, data.dilateKernel, ShaderIDs._InputTexture, data.maxZBuffer);
                     cmd.SetComputeTextureParam(cs, data.dilateKernel, ShaderIDs._OutputTexture, data.dilatedMaxZBuffer);
-                    cmd.DispatchCompute(cs, data.dilateKernel,
-                        CoreUtils.DivRoundUp(data.finalMaskW, 8),
-                        CoreUtils.DivRoundUp(data.finalMaskH, 8),
-                        data.viewCount);
+                    cmd.DispatchCompute(cs, data.dilateKernel, dispatchX, dispatchY, data.viewCount);
                 });
 
                 fogData.maxZMaskTexture = passData.dilatedMaxZBuffer;

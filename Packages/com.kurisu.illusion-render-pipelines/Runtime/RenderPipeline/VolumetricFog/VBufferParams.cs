@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Illusion.Rendering.VolumetricLighting
 {
@@ -10,15 +11,18 @@ namespace Illusion.Rendering.VolumetricLighting
         public int vbufferH;
         public int sliceCount;
         public Vector4 viewportSize;        // (w, h, 1/w, 1/h)
-        public float voxelSize;
+        public Vector2 voxelSize;
         public float unitDepthTexelSpacing; // tan(vFoV/2) * 2 / vbufferH
         public float halfVoxelArcLength;    // half angular size of one voxel at 1m
         public Vector4 encodingParams;      // logarithmic-depth encoding
         public Vector4 decodingParams;      // logarithmic-depth decoding
         public Matrix4x4 coordToViewDirWS;  // pixel coord -> world-space view direction
 
-        internal VBufferParams(Camera camera, RenderTextureDescriptor descriptor, float screenFraction, int sliceCount, float cutoffDistance, float sliceDistributionUniformity)
+        internal VBufferParams(UniversalCameraData cameraData, float screenFraction, int sliceCount, float cutoffDistance, float sliceDistributionUniformity)
         {
+            var camera = cameraData.camera;
+            var descriptor = cameraData.cameraTargetDescriptor;
+            var projection = cameraData.GetProjectionMatrixNoJitter();
             int screenWidth = descriptor.width;
             int screenHeight = descriptor.height;
 
@@ -26,23 +30,21 @@ namespace Illusion.Rendering.VolumetricLighting
             // voxel for screen sizes that are multiples of 8.
             vbufferW = Mathf.Max(1, Mathf.RoundToInt(screenWidth * screenFraction));
             vbufferH = Mathf.Max(1, Mathf.RoundToInt(screenHeight * screenFraction));
-            voxelSize = 1.0f / screenFraction;
+            voxelSize = new Vector2((float)screenWidth / vbufferW, (float)screenHeight / vbufferH);
             this.sliceCount = sliceCount;
 
             float nearPlane = camera.nearClipPlane;
-            float vFoV = camera.fieldOfView * Mathf.Deg2Rad;
-            float tanHalfVertFoV = Mathf.Tan(0.5f * vFoV);
+            float tanHalfHorizFoV = 1.0f / projection.m00;
+            float tanHalfVertFoV = 1.0f / projection.m11;
             viewportSize = new Vector4(vbufferW, vbufferH, 1.0f / vbufferW, 1.0f / vbufferH);
             unitDepthTexelSpacing = tanHalfVertFoV * (2.0f / vbufferH);
-            halfVoxelArcLength = vFoV * 0.5f / vbufferH;
+            halfVoxelArcLength = Mathf.Atan(tanHalfVertFoV) / vbufferH;
 
             // Logarithmic depth encoding/decoding parameters
             {
-                float aspectRatio = viewportSize.x * viewportSize.w;
-                float farPlaneHeight = 2.0f * tanHalfVertFoV * camera.farClipPlane;
-                float farPlaneWidth = farPlaneHeight * aspectRatio;
-                float farPlaneMaxDim = Mathf.Max(farPlaneWidth, farPlaneHeight);
-                float farCornerDist = Mathf.Sqrt(camera.farClipPlane * camera.farClipPlane + 0.25f * farPlaneMaxDim * farPlaneMaxDim);
+                float maxX = (1f + Mathf.Abs(projection.m02)) * tanHalfHorizFoV;
+                float maxY = (1f + Mathf.Abs(projection.m12)) * tanHalfVertFoV;
+                float farCornerDist = camera.farClipPlane * Mathf.Sqrt(1f + maxX * maxX + maxY * maxY);
                 float farPlane = Mathf.Min(nearPlane + cutoffDistance, farCornerDist);
                 float c = Mathf.Max(2.0f - 2.0f * sliceDistributionUniformity, 0.001f);
 
@@ -59,11 +61,10 @@ namespace Illusion.Rendering.VolumetricLighting
 
             // Pixel-coord to world-space view-direction matrix
             {
-                float aspectRatio = viewportSize.x * viewportSize.w;
-                float m00 = -2.0f * viewportSize.z * tanHalfVertFoV * aspectRatio;
+                float m00 = -2.0f * viewportSize.z * tanHalfHorizFoV;
                 float m11 = -2.0f * viewportSize.w * tanHalfVertFoV;
-                float m20 = tanHalfVertFoV * aspectRatio;
-                float m21 = tanHalfVertFoV;
+                float m20 = (1.0f - projection.m02) * tanHalfHorizFoV;
+                float m21 = (1.0f - projection.m12) * tanHalfVertFoV;
 
                 var viewSpaceRasterTransform = new Matrix4x4(
                     new Vector4(m00, 0.0f, 0.0f, 0.0f),
@@ -71,7 +72,7 @@ namespace Illusion.Rendering.VolumetricLighting
                     new Vector4(m20, m21, -1.0f, 0.0f),
                     new Vector4(0.0f, 0.0f, 0.0f, 1.0f));
 
-                Matrix4x4 viewMatrix = camera.worldToCameraMatrix;
+                Matrix4x4 viewMatrix = cameraData.GetViewMatrix();
                 viewMatrix.SetColumn(3, new Vector4(0, 0, 0, 1));
                 viewMatrix.SetRow(2, -viewMatrix.GetRow(2));
                 coordToViewDirWS = Matrix4x4.Transpose(viewMatrix.transpose * viewSpaceRasterTransform);

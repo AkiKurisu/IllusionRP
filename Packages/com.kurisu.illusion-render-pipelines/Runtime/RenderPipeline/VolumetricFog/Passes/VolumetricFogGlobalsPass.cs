@@ -137,8 +137,7 @@ namespace Illusion.Rendering.VolumetricLighting
                 fogData.analyticFogExponents = volumetricExponents;
 
                 fogData.vBufferParams = new VBufferParams(
-                    cameraData.camera,
-                    cameraData.cameraTargetDescriptor,
+                    cameraData,
                     fogData.screenFraction,
                     fogData.sliceCount,
                     fogData.cutoffDistance,

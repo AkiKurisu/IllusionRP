@@ -53,7 +53,7 @@ CBUFFER_START(VolumetricLightingConstants)
     float2   _MainLightVolumetricShadowParams; // x = multiplier on the main light's volumetric shadow (0 skips the shadow lookup), y = 1 - x
     float4   _AdditionalLightsVolumetricParams[MAX_VISIBLE_LIGHTS]; // per punctual light: x = intensity multiplier, y = shadow dimmer, z = 1 - y
     float    _FogAnisotropy; // Cornette-Shanks asymmetry: 0 isotropic, >0 forward, <0 backward.
-    float    _VBufferVoxelSize;
+    float2   _VBufferVoxelSize;
     float    _VBufferUnitDepthTexelSpacing;
     uint     _VBufferSliceCount;
     float    _VBufferRcpSliceCount;
@@ -188,59 +188,32 @@ void VolumetricLighting(uint3 dispatchThreadId : SV_DispatchThreadID)
     if (voxelCoord.x >= (uint)_VBufferSize.x || voxelCoord.y >= (uint)_VBufferSize.y)
         return;
 
-    // View forward direction: the center voxel maps approximately to the camera forward axis.
-    float3 F = normalize(mul(-float4(0.5 * _VBufferSize.x, 0.5 * _VBufferSize.y, 1, 1), _VBufferCoordToViewDirWS).xyz);
-    // No camera up matrix is exposed, so pick a world axis to derive a perpendicular basis from F.
-    float3 U = abs(F.y) < 0.999 ? float3(0, 1, 0) : float3(1, 0, 0);
-
-    // Compute a world-space ray direction such that ViewSpace(rayDirWS).z = 1.
-    float2 centerCoord = voxelCoord + float2(0.5, 0.5);
+    // The unnormalized ray has unit eye depth, even for a shifted lens.
+    float2 centerCoord = voxelCoord + 0.5;
     float3 rayDirWS = mul(-float4(centerCoord, 1, 1), _VBufferCoordToViewDirWS).xyz;
-    float  rcpLenRayDir = rsqrt(dot(rayDirWS, rayDirWS));
 
     VolumetricRay ray;
-    ray.originWS    = _CameraPositionWS.xyz;
-    ray.centerDirWS = rayDirWS * rcpLenRayDir;
+    ray.originWS = _CameraPositionWS.xyz;
+    ray.centerDirWS = normalize(rayDirWS);
 
-    float FdotD = dot(F, ray.centerDirWS);
-
-    // With reprojection or offscreen multisampling on, jitter sample directions across the voxel face
-    // using 7 hexagonally-close-packed offsets. Otherwise use the voxel center.
-#if defined(ENABLE_REPROJECTION) || defined(OFFSCREEN_MULTISAMPLE)
-    float unitDistFaceSize = _VBufferUnitDepthTexelSpacing * FdotD * rcpLenRayDir;
-    float3 rightDirWS = cross(ray.centerDirWS, U);
-    float  rcpLenRightDir = rsqrt(max(dot(rightDirWS, rightDirWS), FLT_MIN));
-    float3 xDirDerivWS = rightDirWS * (rcpLenRightDir * unitDistFaceSize);
-    float3 yDirDerivWS = cross(xDirDerivWS, ray.centerDirWS);
-#endif
+    float2 sampleCoord = centerCoord;
 #ifdef ENABLE_REPROJECTION
-    float2 sampleOffset = _VBufferSampleOffset.xy;
-    ray.jitterDirWS = normalize(ray.centerDirWS + sampleOffset.x * xDirDerivWS
-                                                + sampleOffset.y * yDirDerivWS);
+    sampleCoord += _VBufferSampleOffset.xy;
+    rayDirWS = mul(-float4(sampleCoord, 1, 1), _VBufferCoordToViewDirWS).xyz;
 #elif defined(OFFSCREEN_MULTISAMPLE)
     float3 offscreenSampleDirsWS[7];
     UNITY_UNROLL
     for (uint h = 0; h < 7; ++h)
     {
-        float2 hexOffset = kOffscreenHexOffsets[h];
-        offscreenSampleDirsWS[h] = normalize(ray.centerDirWS + hexOffset.x * xDirDerivWS
-                                                             + hexOffset.y * yDirDerivWS);
+        float2 coord = centerCoord + kOffscreenHexOffsets[h];
+        offscreenSampleDirsWS[h] = normalize(mul(-float4(coord, 1, 1), _VBufferCoordToViewDirWS).xyz);
     }
-    ray.jitterDirWS = ray.centerDirWS;
-#else
-    ray.jitterDirWS = ray.centerDirWS;
 #endif
 
-    // Start at the near plane along the ray actually used for ray-marching.
-    float tStart = _CameraNearPlane / dot(ray.jitterDirWS, F);
-
-    // Compute geometry distance from the depth buffer.
-#ifdef ENABLE_REPROJECTION
-    // Approximate the screen pixel that the jittered ray hits.
-    uint2 pixelCoord = (uint2)((voxelCoord + 0.5 + sampleOffset) * _VBufferVoxelSize);
-#else
-    uint2 pixelCoord = (uint2)((voxelCoord + 0.5) * _VBufferVoxelSize);
-#endif
+    float rayLength = length(rayDirWS);
+    ray.jitterDirWS = rayDirWS / rayLength;
+    float tStart = _CameraNearPlane * rayLength;
+    uint2 pixelCoord = (uint2)(sampleCoord * _VBufferVoxelSize);
     ray.geomDist = FLT_INF;
     ray.maxDist  = FLT_INF;
 
@@ -248,11 +221,11 @@ void VolumetricLighting(uint3 dispatchThreadId : SV_DispatchThreadID)
     if (deviceDepth != UNITY_RAW_FAR_CLIP_VALUE)
     {
         float linearDepth = LinearEyeDepth(deviceDepth, _ZBufferParams);
-        ray.geomDist = linearDepth * rcp(FdotD);
+        ray.geomDist = linearDepth * rayLength;
 
         // Sample the MaxZ mask for the early-out distance.
         float2 uv = (voxelCoord + 0.5) * _VBufferSize.zw;
-        float4 d = GATHER_RED_TEXTURE2D_X(_MaxZMaskTexture, sampler_PointClamp, uv) * rcp(FdotD);
+        float4 d = GATHER_RED_TEXTURE2D_X(_MaxZMaskTexture, sampler_PointClamp, uv) * rayLength;
         ray.maxDist = max(Max3(d.x, d.y, d.z), d.w);
     }
 

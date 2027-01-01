@@ -757,6 +757,7 @@ namespace Illusion.Rendering
                 cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIPrevNormalRoughness, data.PreviousNormalRoughness);
                 SetViewDepth(cmd, data.Shader, data.View);
                 SetTextureScale(cmd, data.Shader, data.TextureSizeAndScale);
+                cmd.SetComputeIntParams(data.Shader, ShaderIDs._RayTracedGISize, data.Width, data.Height);
                 cmd.DispatchCompute(data.Shader, store, (data.Width + 7) / 8, (data.Height + 7) / 8, 1);
             });
         }

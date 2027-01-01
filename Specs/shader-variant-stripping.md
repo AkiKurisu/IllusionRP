@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.6.0 |
 | Status | Living |
-| Date | 2026-12-31 |
+| Date | 2027-01-02 |
 | Related Specs | [Materials and Shaders](materials-and-shaders.md), [Rendering Pipeline](rendering-pipeline.md), [Path Tracing](path-tracing.md), [Ray Traced Global Illumination](ray-traced-global-illumination.md), [Area Lights](area-lights.md) |
 
 Stripping removes only states that the complete build target cannot reach. Renderer capabilities and content usage are separate inputs; neither the currently open scene nor one changed asset represents the whole build.
@@ -43,7 +43,7 @@ Rules apply only to axes declared by the current pass. The state retained for a 
 
 In particular, ordinary transparency's SSR/AO sampling restrictions do not make the camera-wide enabled keyword state unreachable. Transparent variants retain that state. Screen-space main-light shadows and volumetric fog differ: runtime switches screen-space shadows back to shadow-map state before transparent drawing (removing them from transparent variants), and enables volumetric fog globally only after opaque/skybox compositing before transparent and OIT drawing (removing it from non-transparent, non-OIT variants).
 
-Surface classification follows the declared transparent keyword. A shader that hardcodes its surface type is not implicitly reclassified by these keyword rules. Authoring must keep that convention consistent with its pass behavior.
+Fog stripping infers an opaque surface only when the pass declares the transparent keyword and the variant disables it. Passes with a fixed surface type retain both fog states when the renderer supports fog.
 
 ## Supplemental URP axes
 

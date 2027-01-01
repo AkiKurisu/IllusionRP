@@ -162,9 +162,11 @@ namespace Illusion.Rendering.Editor
         {
             if (strippingData.IsShaderFeatureEnabled(ShaderFeatures.VolumetricFog))
             {
-                bool isTransparentOrOit = strippingData.IsKeywordEnabled(_surfaceTypeTransparent)
-                    || string.Equals(strippingData.PassData.passName, IllusionShaderPasses.OITPassName, StringComparison.Ordinal);
-                if (!isTransparentOrOit && strippingData.IsKeywordEnabled(_illusionVolumetricFog))
+                if (strippingData.IsKeywordEnabled(_illusionVolumetricFog)
+                    && _surfaceTypeTransparent.isValid
+                    && !strippingData.IsKeywordEnabled(_surfaceTypeTransparent)
+                    && !string.Equals(strippingData.PassData.passName, IllusionShaderPasses.OITPassName, StringComparison.Ordinal)
+                    && strippingData.PassHasKeyword(_surfaceTypeTransparent))
                     return true;
 
                 return stripTool.StripMultiCompileKeepOffVariant(
