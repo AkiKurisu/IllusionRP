@@ -5,6 +5,19 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2027-01-02
+
+### Changed
+
+- Rebuild volumetric fog around a 3D voxel grid instead of applying it as a screen-space post-processing effect.
+- Render fog at the depth of individual surfaces so hair, glass, and water blend naturally with light shafts.
+- Fog now attenuates light more naturally, so existing scenes may need adjustments to fog density or scattering strength.
+
+### Fixed
+
+- Reduce flickering in volumetric light shafts and color trails during camera movement.
+- Reduce noise in high-resolution screenshots with volumetric fog or ray-traced global illumination.
+
 ## [1.5.1] - 2026-12-31
 
 ### Added

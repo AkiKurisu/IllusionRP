@@ -124,6 +124,13 @@ namespace Illusion.Rendering
         [SelectIf(PrefilterMode.SelectOnly, keywordNames: IllusionShaderKeywords._SHADOW_BIAS_FRAGMENT)]
         [SerializeField]
         internal PrefilterMode fragmentShadowBiasPrefilterMode = PrefilterMode.Select;
+
+        // ReSharper disable once NotAccessedField.Global
+        [RemoveIf(PrefilterMode.Remove,     keywordNames: IllusionShaderKeywords._ILLUSION_VOLUMETRIC_FOG)]
+        [SelectIf(PrefilterMode.Select,     keywordNames: new [] {"", IllusionShaderKeywords._ILLUSION_VOLUMETRIC_FOG})]
+        [SelectIf(PrefilterMode.SelectOnly, keywordNames: new [] {"", IllusionShaderKeywords._ILLUSION_VOLUMETRIC_FOG})]
+        [SerializeField]
+        internal PrefilterMode volumetricFogPrefilterMode = PrefilterMode.Select;
     }
 }
 #pragma warning restore IDE0051

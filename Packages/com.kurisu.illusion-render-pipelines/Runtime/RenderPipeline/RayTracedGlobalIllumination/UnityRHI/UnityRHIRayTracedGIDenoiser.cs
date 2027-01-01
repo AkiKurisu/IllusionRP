@@ -108,7 +108,7 @@ namespace Illusion.Rendering.RayTracedGlobalIllumination.UnityRHI
 
         private sealed unsafe class CameraContext : IDisposable
         {
-            private const int FrameDataCount = 3;
+            private const int DefaultFrameDataCount = 3;
 
             private static readonly NriResourceState ShaderResource = new()
             {
@@ -154,13 +154,19 @@ namespace Illusion.Rendering.RayTracedGlobalIllumination.UnityRHI
                 public NriResourceState State;
             }
 
-            public CameraContext()
-            {
-                _frames = new NativeArray<NrdFrameData>(FrameDataCount, Allocator.Persistent);
-            }
-
             public void Prepare(in RayTracedGIDenoiserInputs inputs)
             {
+                int requiredFrames = Math.Max(DefaultFrameDataCount, inputs.FrameDataCapacity);
+                if (!_frames.IsCreated || _frames.Length < requiredFrames)
+                {
+                    if (_frames.IsCreated)
+                    {
+                        global::UnityRhi.RhiCore.WaitForGpuIdle();
+                        _frames.Dispose();
+                    }
+                    _frames = new NativeArray<NrdFrameData>(requiredFrames, Allocator.Persistent);
+                    _frameIndex = 0;
+                }
                 bool specular = inputs.Specular != null;
                 var denoiser = inputs.Denoiser == RayTracedGIDenoiser.Reblur
                     ? specular ? Denoiser.REBLUR_DIFFUSE_SPECULAR : Denoiser.REBLUR_DIFFUSE
@@ -294,7 +300,7 @@ namespace Illusion.Rendering.RayTracedGlobalIllumination.UnityRHI
                     entry.Write(settings);
                 }
 
-                int index = (int)(_frameIndex % FrameDataCount);
+                int index = (int)(_frameIndex % (uint)_frames.Length);
                 _frames[index] = data;
                 _frameIndex++;
                 _hasPrevious = true;

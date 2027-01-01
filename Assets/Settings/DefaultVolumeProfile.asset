@@ -1639,60 +1639,72 @@ MonoBehaviour:
   enable:
     m_OverrideState: 1
     m_Value: 0
-  distance:
+  albedo:
     m_OverrideState: 1
-    m_Value: 64
+    m_Value: {r: 1, g: 1, b: 1, a: 1}
+  densityMode:
+    m_OverrideState: 1
+    m_Value: 1
+  density:
+    m_OverrideState: 1
+    m_Value: 0.01
+  densityTexture:
+    m_OverrideState: 1
+    m_Value: {fileID: 0}
+  densityTextureTiling:
+    m_OverrideState: 1
+    m_Value: 1
   baseHeight:
     m_OverrideState: 1
     m_Value: 0
   maximumHeight:
     m_OverrideState: 1
     m_Value: 50
-  enableGround:
+  anisotropy:
+    m_OverrideState: 1
+    m_Value: 0.4
+  lightFilter:
     m_OverrideState: 1
     m_Value: 0
-  groundHeight:
+  enableLightCookies:
+    m_OverrideState: 1
+    m_Value: 1
+  ambientLightMultiplier:
     m_OverrideState: 1
     m_Value: 0
-  density:
-    m_OverrideState: 1
-    m_Value: 0.2
-  attenuationDistance:
-    m_OverrideState: 1
-    m_Value: 128
   enableProbeVolumeContribution:
     m_OverrideState: 1
     m_Value: 0
   probeVolumeContributionWeight:
     m_OverrideState: 1
     m_Value: 1
-  enableMainLightContribution:
+  enableAnalyticFallback:
     m_OverrideState: 1
     m_Value: 0
-  anisotropy:
+  analyticFogColor:
     m_OverrideState: 1
-    m_Value: 0.4
-  scattering:
+    m_Value: {r: 0.5, g: 0.55, b: 0.6, a: 1}
+  distance:
+    m_OverrideState: 1
+    m_Value: 64
+  denoisingMode:
+    m_OverrideState: 1
+    m_Value: 3
+  screenResolutionPercentage:
+    m_OverrideState: 1
+    m_Value: 12.5
+  sliceCount:
+    m_OverrideState: 1
+    m_Value: 64
+  sliceDistributionUniformity:
+    m_OverrideState: 1
+    m_Value: 0.75
+  densityCutoff:
+    m_OverrideState: 1
+    m_Value: 0.0001
+  shadowViewBias:
     m_OverrideState: 1
     m_Value: 0.15
-  tint:
-    m_OverrideState: 1
-    m_Value: {r: 1, g: 1, b: 1, a: 1}
-  enableAdditionalLightsContribution:
-    m_OverrideState: 1
-    m_Value: 0
-  maxSteps:
-    m_OverrideState: 1
-    m_Value: 128
-  blurIterations:
-    m_OverrideState: 1
-    m_Value: 2
-  transmittanceThreshold:
-    m_OverrideState: 1
-    m_Value: 0.01
-  shadingRate:
-    m_OverrideState: 1
-    m_Value: 0
 --- !u!114 &6925801684608674768
 MonoBehaviour:
   m_ObjectHideFlags: 3

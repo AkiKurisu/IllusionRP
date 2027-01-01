@@ -5,6 +5,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using Illusion.Rendering.Shadows;
 using Illusion.Rendering.PostProcessing;
+using Illusion.Rendering.VolumetricLighting;
 using Illusion.Rendering.PRTGI;
 using UnityEngine.Assertions;
 
@@ -277,9 +278,18 @@ namespace Illusion.Rendering
 
         private ConvolutionBloomPass _convolutionBloomPass;
 
-        private VolumetricFogPass _volumetricFogPass;
+        private VolumetricFogGlobalsPass _volumetricFogGlobalsPass;
 
-        private VolumetricLightManager _volumetricLightManager;
+        private GenerateMaxZMaskPass _volumetricFogMaxZPass;
+
+        private VolumeVoxelizationPass _volumetricFogVoxelizationPass;
+
+        private VolumetricLightingPass _volumetricFogLightingPass;
+
+        private VolumetricFilteringPass _volumetricFogFilteringPass;
+
+        private ApplyVolumetricFogPass _applyVolumetricFogPass;
+
 
         private SunShaftsPass _sunShaftsPass;
 
@@ -409,8 +419,12 @@ namespace Illusion.Rendering
             _disableScreenSpaceSubsurfaceScatteringPass = new SetKeywordPass(IllusionShaderKeywords._SCREEN_SPACE_SSS, false, RenderPassEvent.BeforeRendering);
 
             _convolutionBloomPass = new ConvolutionBloomPass(_rendererData);
-            _volumetricFogPass = new VolumetricFogPass(_rendererData);
-            _volumetricLightManager = new VolumetricLightManager();
+            _volumetricFogGlobalsPass = new VolumetricFogGlobalsPass(_rendererData);
+            _volumetricFogMaxZPass = new GenerateMaxZMaskPass(_rendererData);
+            _volumetricFogVoxelizationPass = new VolumeVoxelizationPass(_rendererData);
+            _volumetricFogLightingPass = new VolumetricLightingPass(_rendererData);
+            _volumetricFogFilteringPass = new VolumetricFilteringPass(_rendererData);
+            _applyVolumetricFogPass = new ApplyVolumetricFogPass(_rendererData);
             _sunShaftsPass = new SunShaftsPass();
             _sunShaftCasterManager = new SunShaftCasterManager();
             _advancedTonemappingPass = new AdvancedTonemappingPass();
@@ -751,9 +765,14 @@ namespace Illusion.Rendering
                 renderer.EnqueuePass(_sunShaftsPass);
             }
 
-            if (useVolumetricFog)
+            if (useVolumetricFog && !isDeferred && !renderingData.cameraData.camera.orthographic)
             {
-                renderer.EnqueuePass(_volumetricFogPass);
+                renderer.EnqueuePass(_volumetricFogGlobalsPass);
+                renderer.EnqueuePass(_volumetricFogMaxZPass);
+                renderer.EnqueuePass(_volumetricFogVoxelizationPass);
+                renderer.EnqueuePass(_volumetricFogLightingPass);
+                renderer.EnqueuePass(_volumetricFogFilteringPass);
+                renderer.EnqueuePass(_applyVolumetricFogPass);
             }
 
             if (!isPreviewCamera) // Not let material preview affect game or scene view
@@ -867,7 +886,6 @@ namespace Illusion.Rendering
                 IllusionRuntimeRenderingConfig.Get().EnablePerObjectShadowDebug);
             _perObjShadowPass.Setup(_sceneShadowCasterManager, shadow,
                 shadow.perObjectShadowDepthBits.value, in perObjectShadowLight);
-            _volumetricFogPass.Setup(_volumetricLightManager);
             _sunShaftsPass.Setup(_sunShaftCasterManager);
         }
 
@@ -927,7 +945,12 @@ namespace Illusion.Rendering
             SafeDispose(ref _transparentStencilVRSPass);
             SafeDispose(ref _depthPyramidPass);
             SafeDispose(ref _convolutionBloomPass);
-            SafeDispose(ref _volumetricFogPass);
+            SafeDispose(ref _volumetricFogLightingPass);
+            SafeDispose(ref _applyVolumetricFogPass);
+            _volumetricFogGlobalsPass = null;
+            _volumetricFogMaxZPass = null;
+            SafeDispose(ref _volumetricFogVoxelizationPass);
+            _volumetricFogFilteringPass = null;
             SafeDispose(ref _sunShaftsPass);
             SafeDispose(ref _copyHistoryColorPass);
             SafeDispose(ref _colorPyramidPass);

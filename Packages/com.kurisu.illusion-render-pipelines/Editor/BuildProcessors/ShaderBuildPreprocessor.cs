@@ -37,6 +37,7 @@ namespace Illusion.Rendering.Editor
         Renderer2D = 1L << 19,
         UnmanagedScreenSpaceOcclusion = 1L << 20,
         RayTracedGlobalIllumination = 1L << 21,
+        VolumetricFog = 1L << 22,
         All = ~0
     }
 
@@ -283,7 +284,12 @@ namespace Illusion.Rendering.Editor
                 (resources.pathTracingRealtimeCS, ShaderFeatures.PathTracing),
                 (resources.pathTracingOutputShader, ShaderFeatures.PathTracing),
                 (resources.rayTracedGICompositeCS, ShaderFeatures.RayTracedGlobalIllumination),
-                (resources.rayTracedGIRadianceCacheCS, ShaderFeatures.RayTracedGlobalIllumination)
+                (resources.rayTracedGIRadianceCacheCS, ShaderFeatures.RayTracedGlobalIllumination),
+                (resources.applyVolumetricFogShader, ShaderFeatures.VolumetricFog),
+                (resources.volumetricFogMaxZCS, ShaderFeatures.VolumetricFog),
+                (resources.volumetricFogVoxelizationCS, ShaderFeatures.VolumetricFog),
+                (resources.volumetricFogLightingCS, ShaderFeatures.VolumetricFog),
+                (resources.volumetricFogFilteringCS, ShaderFeatures.VolumetricFog)
             };
             foreach (var (shader, required) in candidates)
             {
@@ -326,6 +332,8 @@ namespace Illusion.Rendering.Editor
                 features |= ShaderFeatures.PathTracing;
             if (feature.rayTracedGlobalIllumination)
                 features |= ShaderFeatures.RayTracedGlobalIllumination;
+            if (feature.volumetricFog)
+                features |= ShaderFeatures.VolumetricFog;
             if (feature.areaLights)
             {
                 features |= ShaderFeatures.AreaLights;
@@ -369,6 +377,9 @@ namespace Illusion.Rendering.Editor
             PrefilterMode fragmentBias = enabled
                 ? AggregateMode(rendererFeatures, ShaderFeatures.FragmentShadowBias)
                 : safe;
+            PrefilterMode volumetricFog = enabled
+                ? RuntimeToggleMode(rendererFeatures, ShaderFeatures.VolumetricFog)
+                : safe;
             IllusionRendererFeature.AreaShadowPrefilterMode areaShadow = enabled
                 ? AreaShadowMode(rendererFeatures)
                 : IllusionRendererFeature.AreaShadowPrefilterMode.All;
@@ -388,6 +399,7 @@ namespace Illusion.Rendering.Editor
                 changed |= SetMode(ref feature.screenSpaceOcclusionPrefilterMode, ssao);
                 changed |= SetMode(ref feature.screenSpaceGlobalIlluminationPrefilterMode, ssgi);
                 changed |= SetMode(ref feature.fragmentShadowBiasPrefilterMode, fragmentBias);
+                changed |= SetMode(ref feature.volumetricFogPrefilterMode, volumetricFog);
                 if (feature.areaShadowPrefilterMode != areaShadow)
                 {
                     feature.areaShadowPrefilterMode = areaShadow;

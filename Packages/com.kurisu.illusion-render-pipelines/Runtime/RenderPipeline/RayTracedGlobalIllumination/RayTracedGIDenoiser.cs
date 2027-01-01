@@ -24,6 +24,7 @@ namespace Illusion.Rendering
         public RayTracedGIDenoiser Denoiser;
         public bool Checkerboard;
         public uint FrameIndex;
+        public int FrameDataCapacity;
     }
 
     internal interface IRayTracedGIDenoiser : IDisposable

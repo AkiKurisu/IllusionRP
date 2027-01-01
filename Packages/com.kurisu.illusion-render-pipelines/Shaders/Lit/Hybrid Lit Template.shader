@@ -138,8 +138,13 @@ Shader /*ase_name*/ "Hidden/Universal/Hybrid Lit" /*end*/
 				Multiply:SetPropertyOnPass:Forward:BlendRGB,DstColor,Zero
 				Alpha,Premultiply,Additive:SetPropertyOnPass:Forward:BlendAlpha,One,OneMinusSrcAlpha
 				Multiply:SetPropertyOnPass:Forward:BlendAlpha,One,Zero
+				Alpha:SetDefine:ASE_BLEND_MODE 0
+				Premultiply:SetDefine:ASE_BLEND_MODE 1
+				Additive:SetDefine:ASE_BLEND_MODE 2
+				Multiply:SetDefine:ASE_BLEND_MODE 3
 				disable:SetPropertyOnPass:Forward:BlendRGB,One,Zero
 				disable:SetPropertyOnPass:Forward:BlendAlpha,One,Zero
+				disable:RemoveDefine:ASE_BLEND_MODE
 			Option:Two Sided:On,Cull Back,Cull Front:Cull Back
 				On:SetPropertyOnSubShader:CullMode,Off
 				Cull Back:SetPropertyOnSubShader:CullMode,Back
@@ -653,6 +658,7 @@ Shader /*ase_name*/ "Hidden/Universal/Hybrid Lit" /*end*/
 			#pragma multi_compile_fragment _ _SCREEN_SPACE_GLOBAL_ILLUMINATION
 			#pragma multi_compile_fragment _ _SHADOW_BIAS_FRAGMENT
 			#pragma multi_compile_fragment _ AREA_SHADOW_MEDIUM AREA_SHADOW_HIGH
+			#pragma multi_compile_fragment _ _ILLUSION_VOLUMETRIC_FOG
 			// @IllusionRP End
 
 			#pragma multi_compile _ LIGHTMAP_SHADOW_MIXING
@@ -685,6 +691,7 @@ Shader /*ase_name*/ "Hidden/Universal/Hybrid Lit" /*end*/
 			#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Texture.hlsl"
 			#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 			#include "Packages/com.kurisu.illusion-render-pipelines/Shaders/Lit/Lighting.hlsl"
+			#include "Packages/com.kurisu.illusion-render-pipelines/ShaderLibrary/VolumetricFog.hlsl"
 			#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Input.hlsl"
 			#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/TextureStack.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
@@ -1244,6 +1251,16 @@ Shader /*ase_name*/ "Hidden/Universal/Hybrid Lit" /*end*/
 						color.rgb = MixFogColor(color.rgb, half3(0,0,0), inputData.fogCoord);
 					#else
 						color.rgb = MixFog(color.rgb, inputData.fogCoord);
+					#endif
+				#endif
+				#if defined( _SURFACE_TYPE_TRANSPARENT ) && defined( _ILLUSION_VOLUMETRIC_FOG )
+					#ifndef ASE_BLEND_MODE
+						#define ASE_BLEND_MODE 0
+					#endif
+					#if defined( _ALPHAPREMULTIPLY_ON ) || defined( ASE_FINAL_COLOR_ALPHA_MULTIPLY )
+						color.rgb = IllusionMixVolumetricFog( color.rgb, color.a, ASE_BLEND_MODE, true, input.positionCS, inputData.positionWS );
+					#else
+						color.rgb = IllusionMixVolumetricFog( color.rgb, color.a, ASE_BLEND_MODE, false, input.positionCS, inputData.positionWS );
 					#endif
 				#endif
 

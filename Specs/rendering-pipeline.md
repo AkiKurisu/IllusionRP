@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.5.1 |
+| Version | 1.6.0 |
 | Status | Living |
 | Date | 2026-12-31 |
 | Related Specs | [Render Resources](render-resources.md), [Materials and Shaders](materials-and-shaders.md) |
@@ -51,9 +51,10 @@ Global names form a shader interface but neither own resources nor establish gra
 | After prepass | Preserve opaque depth; depth pyramid; wet surface updates; transparent post-depth; AO; opaque SSR; per-object shadows, area lights and contact shadows; contact denoise and PRT; SSGI, or ray traced global illumination in its place. |
 | Before opaques | SSR publication, screen-space shadow production/filtering and split subsurface lighting. |
 | After opaques, before skybox | Restore main-shadow state; pre-refraction copy; water data; transparent SSR. |
-| URP transparents | Conventional transparent color. |
+| After skybox, before transparents | [Volumetric fog](volumetric-fog.md) (MaxZ depth mask, voxelization, temporal lighting/integration, optional spatial filter and opaque/skybox composite, publishing the 3D volume globally). |
+| URP transparents | Conventional transparent color (consumes 3D volumetric fog at fragment radial distance when active). |
 | After transparents | OIT; post-depth restore; stencil VRS and transparent overdraw; color pyramid and required depth/normal history. |
-| Before post-processing | Sun shafts; volumetric fog; automatic exposure; history-color copy; convolution bloom. |
+| Before post-processing | Sun shafts; automatic exposure; history-color copy; convolution bloom. |
 | After post-processing | VRS debug and history bookkeeping; optional DLSS Neural Rendering; final debug views. |
 
 Convolution bloom must not see temporal jitter. With IllusionRP's uber post shader and active DLSS Super Resolution, bloom defers until DLSS writes the current frame's resolved full-resolution color, filters that output in the same frame, and composites in the uber pass before grading. Otherwise, with a valid resolved TAA history and IllusionRP's uber post shader, bloom filters the previous frame's resolved TAA output and composites in the uber pass after TAA. History bookkeeping clears that input after post-processing. When neither applies, bloom filters the current camera color and blends before post-processing.

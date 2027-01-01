@@ -56,6 +56,7 @@ namespace Illusion.Rendering.Editor
         private LocalKeyword _fragmentShadowBias;
         private LocalKeyword _areaShadowMedium;
         private LocalKeyword _areaShadowHigh;
+        private LocalKeyword _illusionVolumetricFog;
 
         public ShaderVariantStripper()
         {
@@ -130,6 +131,8 @@ namespace Illusion.Rendering.Editor
                     _fragmentShadowBias,
                     ShaderFeatures.FragmentShadowBias))
                 return true;
+            if (StripVolumetricFog(ref strippingData, ref stripTool))
+                return true;
             return StripAreaShadow(ref strippingData);
         }
 
@@ -151,6 +154,29 @@ namespace Illusion.Rendering.Editor
             bool declaresAxis = strippingData.PassHasKeyword(_areaShadowMedium)
                                 || strippingData.PassHasKeyword(_areaShadowHigh);
             return declaresAxis && strippingData.IsShaderFeatureEnabled(ShaderFeatures.AreaLights);
+        }
+
+        private bool StripVolumetricFog(
+            ref ShaderStrippingData strippingData,
+            ref ShaderStripTool<ShaderFeatures> stripTool)
+        {
+            if (strippingData.IsShaderFeatureEnabled(ShaderFeatures.VolumetricFog))
+            {
+                if (strippingData.IsKeywordEnabled(_illusionVolumetricFog)
+                    && _surfaceTypeTransparent.isValid
+                    && !strippingData.IsKeywordEnabled(_surfaceTypeTransparent)
+                    && !string.Equals(strippingData.PassData.passName, IllusionShaderPasses.OITPassName, StringComparison.Ordinal)
+                    && strippingData.PassHasKeyword(_surfaceTypeTransparent))
+                    return true;
+
+                return stripTool.StripMultiCompileKeepOffVariant(
+                    _illusionVolumetricFog,
+                    ShaderFeatures.VolumetricFog);
+            }
+
+            return stripTool.StripMultiCompile(
+                _illusionVolumetricFog,
+                ShaderFeatures.VolumetricFog);
         }
 
         private bool StripMainLightShadowsScreen(
@@ -197,6 +223,8 @@ namespace Illusion.Rendering.Editor
                 IllusionShaderKeywords.AREA_SHADOW_MEDIUM);
             _areaShadowHigh = shader.keywordSpace.FindKeyword(
                 IllusionShaderKeywords.AREA_SHADOW_HIGH);
+            _illusionVolumetricFog = shader.keywordSpace.FindKeyword(
+                IllusionShaderKeywords._ILLUSION_VOLUMETRIC_FOG);
         }
 
         public void AfterShaderStripping(Shader shader)

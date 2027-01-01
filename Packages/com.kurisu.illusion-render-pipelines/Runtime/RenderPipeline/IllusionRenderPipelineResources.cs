@@ -24,6 +24,9 @@ namespace Illusion.Rendering
 
         public Shader wetSurfaceSmoothnessShader;
 
+        [Header("Volumetric Fog")]
+        public Shader applyVolumetricFogShader;
+
         public Texture2D wetSurfaceBlueNoise;
 
         [Header("Path Tracing")]
@@ -114,11 +117,13 @@ namespace Illusion.Rendering
         public ComputeShader reflectionProbeSampleCS;
 #endif
 
-        public ComputeShader volumetricFogRaymarchCS;
+        public ComputeShader volumetricFogMaxZCS;
 
-        public ComputeShader volumetricFogBlurCS;
+        public ComputeShader volumetricFogVoxelizationCS;
 
-        public ComputeShader volumetricFogUpsampleCS;
+        public ComputeShader volumetricFogLightingCS;
+
+        public ComputeShader volumetricFogFilteringCS;
 
         public ComputeShader exposureCS;
 

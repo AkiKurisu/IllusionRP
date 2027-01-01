@@ -213,12 +213,12 @@ namespace Illusion.Rendering
             return valid;
         }
 
-        public void EndFrame(in RayTracedGIView view)
+        public void EndFrame(in RayTracedGIView view, uint frames = 1)
         {
             PreviousView = view;
             _hasHistory = true;
             _historyFrame = PathTracingFrame.HistoryIndex;
-            FrameIndex++;
+            FrameIndex += frames;
         }
 
         /// <summary>
