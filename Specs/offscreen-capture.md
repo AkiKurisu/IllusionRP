@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.4.4 |
 | Status | Living |
-| Date | 2026-12-05 |
+| Date | 2027-01-01 |
 
 Offscreen capture produces one image from a Game camera explicitly submitted to a render target. The host controls framing, output extent and delivery. The renderer selects the work needed for that image without using realtime convergence or changing the source camera.
 
@@ -22,7 +22,7 @@ The capture camera uses an unjittered projection and the requested render resolu
 
 Ambient occlusion, contact shadows and soft shadows use current-image sampling. The soft-shadow spatial filter does not require temporal accumulation. Screen-space indirect diffuse uses independent directions and spatial filtering in the final render. Opaque reflection preserves the selected trace and reconstruction model without temporal blending. Transparent reflection uses the same prepared color without requiring a separate render.
 
-Ray traced indirect lighting preserves the selected lighting model, signals and trace resolution. It traces a dense field at that resolution and uses spatial sample reuse and cold-start denoising. It runs during preparation when its lighting contributes to the color consumed by the final render. Capture does not wait for a radiance cache or denoiser to accumulate. This capture policy applies to the raster and ray traced indirect-lighting paths, not to path-traced reference accumulation.
+Ray traced indirect lighting preserves the selected lighting model, resampling mode, signals and trace resolution. It traces a dense field at that resolution and runs multiple in-pass iterations on the static capture surface, advancing sample indices while reusing capture-local reservoirs, radiance cache state and denoiser history (or averaging raw samples when no denoiser is active). It runs during preparation when its lighting contributes to the color consumed by the final render, and the final render continues that capture-local history up to its target iteration budget without waiting across host frames. This capture policy applies to the raster and ray traced indirect-lighting paths, not to path-traced reference accumulation.
 
 ## Isolation
 

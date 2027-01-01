@@ -20,6 +20,11 @@ namespace Illusion.Rendering
 
         private const int ContextReleaseFrames = 60;
 
+        private const int OffscreenCaptureSeedIterations = 4;
+
+        private const int OffscreenCaptureFinalIterations = 16;
+
+        private const int OffscreenCaptureDenoiserSlots = OffscreenCaptureFinalIterations * 2;
 
         private const int CacheUpdateBlockSize = 5;
 
@@ -101,6 +106,8 @@ namespace Illusion.Rendering
 
         private readonly ProfilingSampler _guidesSampler = new("Ray Traced GI Denoiser Guides");
 
+        private readonly ProfilingSampler _historySampler = new("Ray Traced GI History");
+
         private readonly ProfilingSampler _upsampleSampler = new("Ray Traced GI Upsample");
 
         private readonly ProfilingSampler _reflectionSampler = new("Ray Traced GI Reflection");
@@ -150,6 +157,7 @@ namespace Illusion.Rendering
             internal PathTracingInlineDispatcher InlineSpatialDispatch;
             internal PathTracingInlineDispatcher InlineFinalShadingDispatch;
             internal GraphicsBuffer NeighborOffsets;
+            internal bool PrepareScene;
             internal bool Temporal;
             internal bool Spatial;
             internal GraphicsBuffer Constants;
@@ -228,11 +236,27 @@ namespace Illusion.Rendering
             internal int Height;
         }
 
+        private class HistoryPassData
+        {
+            internal ComputeShader Shader;
+            internal int Kernel;
+            internal TextureHandle Depth;
+            internal TextureHandle Normals;
+            internal TextureHandle ForwardGBuffer;
+            internal TextureHandle PreviousDepth;
+            internal TextureHandle PreviousNormalRoughness;
+            internal RayTracedGIView View;
+            internal Vector4 TextureSizeAndScale;
+            internal int Width;
+            internal int Height;
+        }
+
         private class CompositePassData
         {
             internal ComputeShader Shader;
             internal int Kernel;
             internal int StoreHistoryKernel;
+            internal bool StoreHistory;
             internal TextureHandle Depth;
             internal TextureHandle Normals;
             internal TextureHandle ForwardGBuffer;
@@ -325,7 +349,7 @@ namespace Illusion.Rendering
                 _rendererData.PerObjectShadowRenderingLayer, false);
         }
 
-        private void PrepareInlineRayTracing(bool radianceCache, PathTracingWorld world, bool offscreenCapture)
+        private void PrepareInlineRayTracing(bool radianceCache, PathTracingWorld world, bool temporal)
         {
             string reason = null;
             var registry = PathTracingInlineRegistry.Instance;
@@ -337,7 +361,7 @@ namespace Illusion.Rendering
                 reason = "the inline programs have not been generated";
             else
             {
-                SetInlinePrograms(registry, radianceCache, offscreenCapture);
+                SetInlinePrograms(registry, radianceCache, temporal);
                 world.UpdateInline();
                 if (!world.Inline.IsReady)
                     reason = "the inline scene records are unavailable";
@@ -347,11 +371,11 @@ namespace Illusion.Rendering
             throw new InvalidOperationException($"Inline stopped because {reason}.");
         }
 
-        private void SetInlinePrograms(PathTracingInlineRegistry registry, bool radianceCache, bool offscreenCapture)
+        private void SetInlinePrograms(PathTracingInlineRegistry registry, bool radianceCache, bool temporal)
         {
             _inlineInitialDispatch.SetProgram(radianceCache ? registry.Quality : registry.Performance);
             if (radianceCache) _inlineCacheDispatch.SetProgram(registry.CacheUpdate);
-            if (!offscreenCapture) _inlineTemporalDispatch.SetProgram(registry.TemporalResampling);
+            if (temporal) _inlineTemporalDispatch.SetProgram(registry.TemporalResampling);
             _inlineSpatialDispatch.SetProgram(registry.SpatialResampling);
             _inlineFinalShadingDispatch.SetProgram(registry.FinalShading);
         }
@@ -402,13 +426,13 @@ namespace Illusion.Rendering
             context.EnsureRadianceCache(radianceCache);
 
             var world = UpdateScene(camera);
-            var mode = offscreenCapture ? RayTracedGIResamplingMode.Spatial : volume.resamplingMode.value;
+            var mode = volume.resamplingMode.value;
             bool temporal = mode is RayTracedGIResamplingMode.Temporal or RayTracedGIResamplingMode.TemporalAndSpatial;
             bool spatial = mode is RayTracedGIResamplingMode.Spatial or RayTracedGIResamplingMode.TemporalAndSpatial;
             var readiness = PathTracingInlineReadiness.Ready;
             try
             {
-                PrepareInlineRayTracing(radianceCache, world, offscreenCapture);
+                PrepareInlineRayTracing(radianceCache, world, temporal);
                 readiness = _inlineInitialDispatch.Prepare();
                 if (radianceCache) readiness = PathTracingInlineDispatcher.Max(readiness, _inlineCacheDispatch.Prepare());
                 if (temporal) readiness = PathTracingInlineDispatcher.Max(readiness, _inlineTemporalDispatch.Prepare());
@@ -438,8 +462,17 @@ namespace Illusion.Rendering
             bool historyValid = context.BeginFrame(camera.transform, HashCode.Combine(HashCode.Combine(mode, settings.layerMask.value, denoiserType, halfResolution, checkerboard, volume.radianceClamp.value, specular, radianceCache), context.InlineGeneration),
                 _rendererData.ScaleWorldDistance(CutDistance));
             uint frameIndex = context.FrameIndex;
+            int iterations = 1;
+            if (offscreenCapture && readiness == PathTracingInlineReadiness.Ready)
+            {
+                int targetIterations = _rendererData.OffscreenCapture.IsSeed
+                    ? OffscreenCaptureSeedIterations
+                    : OffscreenCaptureFinalIterations;
+                iterations = historyValid ? Math.Max(1, targetIterations - (int)frameIndex) : targetIterations;
+            }
+
             var constants = BuildConstants(camera, worldToView, projection, volume, mode, context,
-                !offscreenCapture && historyValid, width, height, new Vector4(textureWidth, textureHeight, scale, 0.0f));
+                historyValid, width, height, new Vector4(textureWidth, textureHeight, scale, 0.0f));
             // As in the RTXDI sample's black checkerboard mode, the active field alternates every frame.
             constants.RuntimeParams.ActiveCheckerboardField = !checkerboard ? 0u : (frameIndex & 1u) != 0 ? 1u : 2u;
             uint denoiserMode = !denoise ? 0u : denoiserType == RayTracedGIDenoiser.Relax ? 2u : 1u;
@@ -451,165 +484,38 @@ namespace Illusion.Rendering
             var motion = screenMotion ? resourceData.motionVectorColor : renderGraph.ImportTexture(_rendererData.GetBlackTextureRT());
             constants.ReblurHitDistParams = new Vector4(3.0f, 0.1f, 20.0f, 0.0f);
 
+            var depth = renderGraph.ImportTexture(_rendererData.DepthPyramidRT);
             var exposure = renderGraph.ImportTexture(_rendererData.GetExposureTexture());
             var diffuseLighting = renderGraph.ImportTexture(context.DiffuseLighting);
+            var specularLighting = renderGraph.ImportTexture(context.SpecularLighting);
+            var previousDepth = renderGraph.ImportTexture(context.PreviousDepth);
+            var previousNormalRoughness = renderGraph.ImportTexture(context.PreviousNormalRoughness);
+            var reservoirs = renderGraph.ImportBuffer(context.Reservoirs);
+            var secondarySurfaces = renderGraph.ImportBuffer(context.SecondarySurfaces);
+            var cacheHashEntries = radianceCache ? renderGraph.ImportBuffer(context.CacheHashEntries) : BufferHandle.nullHandle;
+            var cacheAccumulation = radianceCache ? renderGraph.ImportBuffer(context.CacheAccumulation) : BufferHandle.nullHandle;
+            var cacheResolved = radianceCache ? renderGraph.ImportBuffer(context.CacheResolved) : BufferHandle.nullHandle;
+            bool cacheNeedsClear = radianceCache && context.CacheNeedsClear;
+            if (radianceCache)
+                context.CacheNeedsClear = false;
 
-            using (var builder = renderGraph.AddUnsafePass<TracePassData>("Ray Traced GI Trace", out var passData, _traceSampler))
+            var profiles = PathTracingDiffusionProfiles.Capture(_rendererData);
+            var lightBaker = context.GetLightBaker(_scene.LightBakerKernels);
+            var baseSampleConstants = BuildSampleConstants(settings, cameraConstants, worldToView, viewToClip, context, width, height);
+            frameData.Get<RayTracedGISceneBuildPass.Request>().World = world;
+
+            // Populate receiver history once before offscreen iterations so static temporal resampling can reuse prior iterations.
+            if (offscreenCapture && readiness == PathTracingInlineReadiness.Ready)
+                RecordStoreHistory(renderGraph, depth, resourceData.cameraNormalsTexture, forwardGBuffer,
+                    previousDepth, previousNormalRoughness, constants.View, width, height);
+
+            float denoisingRange = camera.farClipPlane;
+            var denoiserInputs = default(RayTracedGIDenoiserInputs);
+            if (denoise && readiness == PathTracingInlineReadiness.Ready)
             {
-                passData.Scene = _scene;
-                passData.World = world;
-                passData.LightBaker = context.GetLightBaker(_scene.LightBakerKernels);
-                passData.PipelineResources = _rendererData.RuntimeResources;
-                passData.Profiles = PathTracingDiffusionProfiles.Capture(_rendererData);
-                passData.InlineInitialDispatch = _inlineInitialDispatch;
-                passData.InlineCacheDispatch = _inlineCacheDispatch;
-                passData.InlineTemporalDispatch = _inlineTemporalDispatch;
-                passData.InlineSpatialDispatch = _inlineSpatialDispatch;
-                passData.InlineFinalShadingDispatch = _inlineFinalShadingDispatch;
-                passData.NeighborOffsets = _neighborOffsets;
-                passData.Temporal = temporal;
-                passData.Spatial = spatial;
-                passData.Constants = _constants;
-                passData.SampleConstants = _sampleConstants;
-                passData.MiniConstants = _miniConstants;
-                passData.ConstantsData = constants;
-                passData.SampleConstantsData = BuildSampleConstants(settings, cameraConstants, worldToView, viewToClip, context, width, height);
-                passData.ConstantsUpload = _constantsData;
-                passData.SampleConstantsUpload = _sampleConstantsData;
-                passData.Camera = camera;
-                passData.ViewMatrix = worldToView;
-                passData.ProjectionMatrix = projection;
-                passData.WorldToClip = viewToClip * worldToView;
-                passData.SubsurfaceRayBias = _rendererData.ScaleWorldDistance(0.001f);
-                frameData.Get<RayTracedGISceneBuildPass.Request>().World = world;
-                passData.Width = width;
-                passData.Height = height;
-                passData.DispatchWidth = dispatchWidth;
-                passData.Depth = renderGraph.ImportTexture(_rendererData.DepthPyramidRT);
-                passData.Normals = resourceData.cameraNormalsTexture;
-                passData.ForwardGBuffer = forwardGBuffer;
-                passData.Exposure = exposure;
-                passData.DiffuseLighting = diffuseLighting;
-                passData.SpecularLighting = renderGraph.ImportTexture(context.SpecularLighting);
-                passData.PreviousDepth = renderGraph.ImportTexture(context.PreviousDepth);
-                passData.PreviousNormalRoughness = renderGraph.ImportTexture(context.PreviousNormalRoughness);
-                passData.Motion = motion;
-                passData.Reservoirs = renderGraph.ImportBuffer(context.Reservoirs);
-                passData.SecondarySurfaces = renderGraph.ImportBuffer(context.SecondarySurfaces);
-
-                builder.UseTexture(passData.Depth);
-                builder.UseTexture(passData.Normals);
-                builder.UseTexture(passData.ForwardGBuffer);
-                builder.UseTexture(passData.Exposure);
-                builder.UseTexture(passData.DiffuseLighting, AccessFlags.Write);
-                builder.UseTexture(passData.SpecularLighting, AccessFlags.Write);
-                builder.UseTexture(passData.PreviousDepth);
-                builder.UseTexture(passData.PreviousNormalRoughness);
-                builder.UseTexture(passData.Motion);
-                builder.UseBuffer(passData.Reservoirs, AccessFlags.ReadWrite);
-                builder.UseBuffer(passData.SecondarySurfaces, AccessFlags.ReadWrite);
-                passData.RadianceCache = radianceCache;
-                if (radianceCache)
-                {
-                    passData.CacheClear = context.CacheNeedsClear;
-                    context.CacheNeedsClear = false;
-                    passData.CacheShader = _cacheShader;
-                    passData.CacheResolveKernel = _cacheResolveKernel;
-                    passData.CacheClearKernel = _cacheClearKernel;
-                    passData.CacheHashEntries = renderGraph.ImportBuffer(context.CacheHashEntries);
-                    passData.CacheAccumulation = renderGraph.ImportBuffer(context.CacheAccumulation);
-                    passData.CacheResolved = renderGraph.ImportBuffer(context.CacheResolved);
-                    passData.CacheCameraPosition = context.CacheCameraPosition;
-                    passData.CacheCameraPositionPrev = context.CacheCameraPositionPrev;
-                    passData.CacheFrameIndex = frameIndex;
-                    builder.UseBuffer(passData.CacheHashEntries, AccessFlags.ReadWrite);
-                    builder.UseBuffer(passData.CacheAccumulation, AccessFlags.ReadWrite);
-                    builder.UseBuffer(passData.CacheResolved, AccessFlags.ReadWrite);
-                }
-                builder.AllowPassCulling(false);
-                builder.AllowGlobalStateModification(true);
-
-                builder.SetRenderFunc(static (TracePassData data, UnsafeGraphContext graphContext) =>
-                {
-                    var cmd = CommandBufferHelpers.GetNativeCommandBuffer(graphContext.cmd);
-                    data.Scene.PrepareLighting(cmd, data.World, data.LightBaker, data.Exposure, data.Camera.transform.position,
-                        data.WorldToClip, data.Width, data.Height, false);
-                    data.World.CopyDeformedVertices(cmd);
-                    cmd.SetViewProjectionMatrices(data.ViewMatrix, data.ProjectionMatrix);
-
-                    data.ConstantsUpload[0] = data.ConstantsData;
-                    data.SampleConstantsUpload[0] = data.SampleConstantsData;
-                    cmd.SetBufferData(data.Constants, data.ConstantsUpload);
-                    cmd.SetBufferData(data.SampleConstants, data.SampleConstantsUpload);
-                    if (data.RadianceCache)
-                        UpdateRadianceCache(cmd, data);
-                    TraceInline(cmd, data);
-                });
-            }
-            if (readiness != PathTracingInlineReadiness.Ready)
-            {
-                // The warm-up trace drew nothing, so the next frame must not reuse its history.
-                context.InlineGeneration++;
-                return;
-            }
-
-#if DEBUG || UNITY_EDITOR
-            var debugView = IllusionRuntimeRenderingConfig.Get().RayTracedGlobalIlluminationDebugView;
-            if (radianceCache && debugView != RayTracedGIDebugView.None)
-                _rendererData.RayTracedGIDebugTexture = RecordCacheDebug(renderGraph, context, constants.View, resourceData.cameraNormalsTexture,
-                    debugView, textureWidth, textureHeight);
-#endif
-
-            var compositeInput = diffuseLighting;
-            var compositeSpecularInput = renderGraph.ImportTexture(context.SpecularLighting);
-            if (denoise)
-            {
-                float denoisingRange = camera.farClipPlane;
-                using (var builder = renderGraph.AddComputePass<GuidesPassData>("Ray Traced GI Denoiser Guides", out var passData, _guidesSampler))
-                {
-                    passData.Shader = _compositeShader;
-                    passData.Kernel = _prepareGuidesKernel;
-                    passData.Depth = renderGraph.ImportTexture(_rendererData.DepthPyramidRT);
-                    passData.Normals = resourceData.cameraNormalsTexture;
-                    passData.ForwardGBuffer = forwardGBuffer;
-                    passData.Motion = motion;
-                    passData.ViewZ = renderGraph.ImportTexture(context.ViewZ);
-                    passData.NormalRoughness = renderGraph.ImportTexture(context.NormalRoughness);
-                    passData.MotionVectors = renderGraph.ImportTexture(context.MotionVectors);
-                    passData.View = constants.View;
-                    passData.DenoisingRange = denoisingRange;
-                    passData.Width = width;
-                    passData.Height = height;
-                    passData.TextureSizeAndScale = constants.View.TextureSizeAndScale;
-                    builder.UseTexture(passData.Depth);
-                    builder.UseTexture(passData.Normals);
-                    builder.UseTexture(passData.ForwardGBuffer);
-                    builder.UseTexture(passData.Motion);
-                    builder.UseTexture(passData.ViewZ, AccessFlags.WriteAll);
-                    builder.UseTexture(passData.NormalRoughness, AccessFlags.WriteAll);
-                    builder.UseTexture(passData.MotionVectors, AccessFlags.WriteAll);
-                    builder.AllowPassCulling(false);
-
-                    builder.SetRenderFunc(static (GuidesPassData data, ComputeGraphContext graphContext) =>
-                    {
-                        var cmd = graphContext.cmd;
-                        int kernel = data.Kernel;
-                        cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGIDepth, data.Depth);
-                        cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGINormals, data.Normals);
-                        cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGIForwardGBuffer, data.ForwardGBuffer);
-                        cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGIMotion, data.Motion);
-                        cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGIViewZ, data.ViewZ);
-                        cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGINormalRoughness, data.NormalRoughness);
-                        cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGIMotionVectors, data.MotionVectors);
-                        SetViewDepth(cmd, data.Shader, data.View);
-                        cmd.SetComputeFloatParam(data.Shader, ShaderIDs._RayTracedGIDenoisingRange, data.DenoisingRange);
-                        cmd.SetComputeIntParams(data.Shader, ShaderIDs._RayTracedGISize, data.Width, data.Height);
-                        SetTextureScale(cmd, data.Shader, data.TextureSizeAndScale);
-                        cmd.DispatchCompute(data.Shader, kernel, (data.Width + 7) / 8, (data.Height + 7) / 8, 1);
-                    });
-                }
-
-                _denoiser.Record(renderGraph, camera, new RayTracedGIDenoiserInputs
+                RecordDenoiserGuides(renderGraph, depth, resourceData.cameraNormalsTexture, forwardGBuffer, motion,
+                    context, constants.View, denoisingRange, width, height);
+                denoiserInputs = new RayTracedGIDenoiserInputs
                 {
                     ViewZ = context.ViewZ,
                     NormalRoughness = context.NormalRoughness,
@@ -627,26 +533,24 @@ namespace Illusion.Rendering
                     DenoisingRange = denoisingRange,
                     Denoiser = denoiserType,
                     Checkerboard = checkerboard,
-                    FrameIndex = frameIndex
-                }, offscreenCapture || !historyValid);
-                compositeInput = renderGraph.ImportTexture(context.DenoisedDiffuse);
-                if (specular)
-                    compositeSpecularInput = renderGraph.ImportTexture(context.DenoisedSpecular);
+                    FrameIndex = frameIndex,
+                    FrameDataCapacity = offscreenCapture ? OffscreenCaptureDenoiserSlots : 0
+                };
             }
 
             var config = IllusionRuntimeRenderingConfig.Get();
             int stateHash = HashCode.Combine(worldToView, projection, world.Scene.SceneHash, _scene.Lights.Hash,
                 PathTracingEnvironment.ComputeHash(_scene.Lights), width, height);
-            float accumulationWeight = context.UpdateAccumulation(
-                !offscreenCapture && config.EnableRayTracedGlobalIlluminationAccumulation, specular, stateHash, world.Scene.TransformsChanged);
-
-            var output = renderGraph.CreateTexture(new TextureDesc(width, height)
-            {
-                colorFormat = GraphicsFormat.R16G16B16A16_SFloat,
-                enableRandomWrite = true,
-                name = halfResolution ? "_RayTracedGIHalfResolution" : "_IndirectDiffuseTexture"
-            });
-            var specularOutput = specular
+            bool accumulatePerIteration = offscreenCapture && !denoise && readiness == PathTracingInlineReadiness.Ready;
+            var output = readiness == PathTracingInlineReadiness.Ready
+                ? renderGraph.CreateTexture(new TextureDesc(width, height)
+                {
+                    colorFormat = GraphicsFormat.R16G16B16A16_SFloat,
+                    enableRandomWrite = true,
+                    name = halfResolution ? "_RayTracedGIHalfResolution" : "_IndirectDiffuseTexture"
+                })
+                : TextureHandle.nullHandle;
+            var specularOutput = readiness == PathTracingInlineReadiness.Ready && specular
                 ? renderGraph.CreateTexture(new TextureDesc(width, height)
                 {
                     colorFormat = GraphicsFormat.R16G16B16A16_SFloat,
@@ -654,86 +558,156 @@ namespace Illusion.Rendering
                     name = "_RayTracedGISpecular"
                 })
                 : TextureHandle.nullHandle;
-            using (var builder = renderGraph.AddComputePass<CompositePassData>("Ray Traced GI Composite", out var passData, _compositeSampler))
+
+            for (int iter = 0; iter < iterations; iter++)
             {
-                passData.Shader = _compositeShader;
-                passData.Kernel = _compositeKernel;
-                passData.StoreHistoryKernel = _storeHistoryKernel;
-                passData.Depth = renderGraph.ImportTexture(_rendererData.DepthPyramidRT);
-                passData.Normals = resourceData.cameraNormalsTexture;
-                passData.ForwardGBuffer = forwardGBuffer;
-                passData.PreviousDepth = renderGraph.ImportTexture(context.PreviousDepth);
-                passData.PreviousNormalRoughness = renderGraph.ImportTexture(context.PreviousNormalRoughness);
-                passData.View = constants.View;
-                passData.TextureSizeAndScale = constants.View.TextureSizeAndScale;
-                passData.Diffuse = compositeInput;
-                passData.DenoiserMode = denoiserMode;
-                passData.Accumulation = context.Accumulation != null ? renderGraph.ImportTexture(context.Accumulation) : output;
-                passData.Exposure = exposure;
-                passData.Output = output;
-                passData.Width = width;
-                passData.Height = height;
-                passData.AccumulationWeight = accumulationWeight;
-                passData.Specular = specular;
-                if (specular)
-                {
-                    passData.SpecularKernel = _compositeSpecularKernel;
-                    passData.SpecularInput = compositeSpecularInput;
-                    passData.SpecularOutput = specularOutput;
-                    passData.SpecularAccumulation = context.SpecularAccumulation != null
-                        ? renderGraph.ImportTexture(context.SpecularAccumulation)
-                        : specularOutput;
-                    builder.UseTexture(passData.SpecularInput);
-                    builder.UseTexture(passData.SpecularOutput, AccessFlags.Write);
-                    if (context.SpecularAccumulation != null)
-                        builder.UseTexture(passData.SpecularAccumulation, AccessFlags.ReadWrite);
-                }
-                builder.UseTexture(passData.Diffuse);
-                if (context.Accumulation != null)
-                    builder.UseTexture(passData.Accumulation, AccessFlags.ReadWrite);
-                builder.UseTexture(passData.Exposure);
-                builder.UseTexture(passData.Output, AccessFlags.Write);
-                builder.UseTexture(passData.Depth);
-                builder.UseTexture(passData.Normals);
-                builder.UseTexture(passData.ForwardGBuffer);
-                builder.UseTexture(passData.PreviousDepth, AccessFlags.Write);
-                builder.UseTexture(passData.PreviousNormalRoughness, AccessFlags.Write);
-                if (!halfResolution)
-                    builder.SetGlobalTextureAfterPass(output, ShaderIDs._IndirectDiffuseTexture);
-                builder.AllowPassCulling(false);
+                uint iterFrameIndex = frameIndex + (uint)iter;
+                bool iterHistoryValid = historyValid || iter > 0;
+                var iterConstants = constants;
+                iterConstants.PrevView = iter > 0 ? constants.View : context.PreviousView;
+                iterConstants.HistoryValid = iterHistoryValid ? 1u : 0u;
+                iterConstants.RuntimeParams.FrameIndex = iterFrameIndex;
+                iterConstants.RuntimeParams.ActiveCheckerboardField = !checkerboard ? 0u : (iterFrameIndex & 1u) != 0 ? 1u : 2u;
+                iterConstants.ReSTIRGI.BufferIndices = BuildBufferIndices(mode, iterFrameIndex);
 
-                builder.SetRenderFunc(static (CompositePassData data, ComputeGraphContext graphContext) =>
-                {
-                    var cmd = graphContext.cmd;
-                    cmd.SetComputeTextureParam(data.Shader, data.Kernel, ShaderIDs._RayTracedGIDiffuse, data.Diffuse);
-                    cmd.SetComputeTextureParam(data.Shader, data.Kernel, ShaderIDs._RayTracedGIAccumulation, data.Accumulation);
-                    cmd.SetComputeTextureParam(data.Shader, data.Kernel, ShaderIDs._RayTracedGIOutput, data.Output);
-                    cmd.SetComputeTextureParam(data.Shader, data.Kernel, ShaderIDs._ExposureTexture, data.Exposure);
-                    cmd.SetComputeIntParams(data.Shader, ShaderIDs._RayTracedGISize, data.Width, data.Height);
-                    cmd.SetComputeFloatParam(data.Shader, ShaderIDs._RayTracedGIAccumulationWeight, data.AccumulationWeight);
-                    cmd.SetComputeIntParam(data.Shader, ShaderIDs._RayTracedGIDenoiserMode, (int)data.DenoiserMode);
-                    cmd.DispatchCompute(data.Shader, data.Kernel, (data.Width + 7) / 8, (data.Height + 7) / 8, 1);
+                var iterSampleConstants = baseSampleConstants;
+                iterSampleConstants.PtConsts.SampleBaseIndex = iterFrameIndex;
+                iterSampleConstants.PtConsts.FrameIndex = (uint)PathTracingFrame.Index + (uint)iter;
 
-                    if (data.Specular)
+                using (var builder = renderGraph.AddUnsafePass<TracePassData>("Ray Traced GI Trace", out var passData, _traceSampler))
+                {
+                    passData.Scene = _scene;
+                    passData.World = world;
+                    passData.LightBaker = lightBaker;
+                    passData.PipelineResources = _rendererData.RuntimeResources;
+                    passData.Profiles = profiles;
+                    passData.InlineInitialDispatch = _inlineInitialDispatch;
+                    passData.InlineCacheDispatch = _inlineCacheDispatch;
+                    passData.InlineTemporalDispatch = _inlineTemporalDispatch;
+                    passData.InlineSpatialDispatch = _inlineSpatialDispatch;
+                    passData.InlineFinalShadingDispatch = _inlineFinalShadingDispatch;
+                    passData.NeighborOffsets = _neighborOffsets;
+                    passData.PrepareScene = iter == 0;
+                    passData.Temporal = temporal;
+                    passData.Spatial = spatial;
+                    passData.Constants = _constants;
+                    passData.SampleConstants = _sampleConstants;
+                    passData.MiniConstants = _miniConstants;
+                    passData.ConstantsData = iterConstants;
+                    passData.SampleConstantsData = iterSampleConstants;
+                    passData.ConstantsUpload = _constantsData;
+                    passData.SampleConstantsUpload = _sampleConstantsData;
+                    passData.Camera = camera;
+                    passData.ViewMatrix = worldToView;
+                    passData.ProjectionMatrix = projection;
+                    passData.WorldToClip = viewToClip * worldToView;
+                    passData.SubsurfaceRayBias = _rendererData.ScaleWorldDistance(0.001f);
+                    passData.Width = width;
+                    passData.Height = height;
+                    passData.DispatchWidth = dispatchWidth;
+                    passData.Depth = depth;
+                    passData.Normals = resourceData.cameraNormalsTexture;
+                    passData.ForwardGBuffer = forwardGBuffer;
+                    passData.Exposure = exposure;
+                    passData.DiffuseLighting = diffuseLighting;
+                    passData.SpecularLighting = specularLighting;
+                    passData.PreviousDepth = previousDepth;
+                    passData.PreviousNormalRoughness = previousNormalRoughness;
+                    passData.Motion = motion;
+                    passData.Reservoirs = reservoirs;
+                    passData.SecondarySurfaces = secondarySurfaces;
+
+                    builder.UseTexture(passData.Depth);
+                    builder.UseTexture(passData.Normals);
+                    builder.UseTexture(passData.ForwardGBuffer);
+                    builder.UseTexture(passData.Exposure);
+                    builder.UseTexture(passData.DiffuseLighting, AccessFlags.Write);
+                    builder.UseTexture(passData.SpecularLighting, AccessFlags.Write);
+                    builder.UseTexture(passData.PreviousDepth);
+                    builder.UseTexture(passData.PreviousNormalRoughness);
+                    builder.UseTexture(passData.Motion);
+                    builder.UseBuffer(passData.Reservoirs, AccessFlags.ReadWrite);
+                    builder.UseBuffer(passData.SecondarySurfaces, AccessFlags.ReadWrite);
+                    passData.RadianceCache = radianceCache;
+                    if (radianceCache)
                     {
-                        int kernel = data.SpecularKernel;
-                        cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGISpecular, data.SpecularInput);
-                        cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGISpecularAccumulation, data.SpecularAccumulation);
-                        cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGISpecularOutput, data.SpecularOutput);
-                        cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._ExposureTexture, data.Exposure);
-                        cmd.DispatchCompute(data.Shader, kernel, (data.Width + 7) / 8, (data.Height + 7) / 8, 1);
+                        passData.CacheClear = cacheNeedsClear && iter == 0;
+                        passData.CacheShader = _cacheShader;
+                        passData.CacheResolveKernel = _cacheResolveKernel;
+                        passData.CacheClearKernel = _cacheClearKernel;
+                        passData.CacheHashEntries = cacheHashEntries;
+                        passData.CacheAccumulation = cacheAccumulation;
+                        passData.CacheResolved = cacheResolved;
+                        passData.CacheCameraPosition = context.CacheCameraPosition;
+                        passData.CacheCameraPositionPrev = iter > 0 ? context.CacheCameraPosition : context.CacheCameraPositionPrev;
+                        passData.CacheFrameIndex = iterFrameIndex;
+                        builder.UseBuffer(passData.CacheHashEntries, AccessFlags.ReadWrite);
+                        builder.UseBuffer(passData.CacheAccumulation, AccessFlags.ReadWrite);
+                        builder.UseBuffer(passData.CacheResolved, AccessFlags.ReadWrite);
                     }
+                    builder.AllowPassCulling(false);
+                    builder.AllowGlobalStateModification(true);
 
-                    int store = data.StoreHistoryKernel;
-                    cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIDepth, data.Depth);
-                    cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGINormals, data.Normals);
-                    cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIForwardGBuffer, data.ForwardGBuffer);
-                    cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIPrevDepth, data.PreviousDepth);
-                    cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIPrevNormalRoughness, data.PreviousNormalRoughness);
-                    SetViewDepth(cmd, data.Shader, data.View);
-                    SetTextureScale(cmd, data.Shader, data.TextureSizeAndScale);
-                    cmd.DispatchCompute(data.Shader, store, (data.Width + 7) / 8, (data.Height + 7) / 8, 1);
-                });
+                    builder.SetRenderFunc(static (TracePassData data, UnsafeGraphContext graphContext) =>
+                    {
+                        var cmd = CommandBufferHelpers.GetNativeCommandBuffer(graphContext.cmd);
+                        if (data.PrepareScene)
+                        {
+                            data.Scene.PrepareLighting(cmd, data.World, data.LightBaker, data.Exposure, data.Camera.transform.position,
+                                data.WorldToClip, data.Width, data.Height, false);
+                            data.World.CopyDeformedVertices(cmd);
+                        }
+                        cmd.SetViewProjectionMatrices(data.ViewMatrix, data.ProjectionMatrix);
+
+                        data.ConstantsUpload[0] = data.ConstantsData;
+                        data.SampleConstantsUpload[0] = data.SampleConstantsData;
+                        cmd.SetBufferData(data.Constants, data.ConstantsUpload);
+                        cmd.SetBufferData(data.SampleConstants, data.SampleConstantsUpload);
+                        if (data.RadianceCache)
+                            UpdateRadianceCache(cmd, data);
+                        TraceInline(cmd, data);
+                    });
+                }
+
+                if (readiness != PathTracingInlineReadiness.Ready)
+                {
+                    // The warm-up trace drew nothing, so the next frame must not reuse its history.
+                    context.InlineGeneration++;
+                    return;
+                }
+
+                if (denoise)
+                {
+                    denoiserInputs.FrameIndex = iterFrameIndex;
+                    _denoiser.Record(renderGraph, camera, denoiserInputs, !iterHistoryValid);
+                }
+                else if (accumulatePerIteration)
+                {
+                    float iterWeight = context.UpdateAccumulation(true, specular, stateHash, false);
+                    RecordComposite(renderGraph, context, depth, resourceData.cameraNormalsTexture, forwardGBuffer,
+                        previousDepth, previousNormalRoughness, constants.View, diffuseLighting, specularLighting,
+                        exposure, output, specularOutput, denoiserMode, iterWeight, specular,
+                        storeHistory: false, publishGlobal: !halfResolution && iter == iterations - 1, width, height);
+                }
+            }
+
+#if DEBUG || UNITY_EDITOR
+            var debugView = config.RayTracedGlobalIlluminationDebugView;
+            if (radianceCache && debugView != RayTracedGIDebugView.None)
+                _rendererData.RayTracedGIDebugTexture = RecordCacheDebug(renderGraph, context, constants.View, resourceData.cameraNormalsTexture,
+                    debugView, textureWidth, textureHeight);
+#endif
+
+            if (!accumulatePerIteration)
+            {
+                var compositeInput = denoise ? renderGraph.ImportTexture(context.DenoisedDiffuse) : diffuseLighting;
+                var compositeSpecularInput = denoise && specular ? renderGraph.ImportTexture(context.DenoisedSpecular) : specularLighting;
+                float accumulationWeight = context.UpdateAccumulation(
+                    !offscreenCapture && config.EnableRayTracedGlobalIlluminationAccumulation, specular, stateHash, world.Scene.TransformsChanged);
+                RecordComposite(renderGraph, context, depth, resourceData.cameraNormalsTexture, forwardGBuffer,
+                    previousDepth, previousNormalRoughness, constants.View, compositeInput, compositeSpecularInput,
+                    exposure, output, specularOutput, denoiserMode, accumulationWeight, specular,
+                    storeHistory: !offscreenCapture, publishGlobal: !halfResolution, width, height);
             }
 
             if (halfResolution)
@@ -747,7 +721,184 @@ namespace Illusion.Rendering
             if (specular)
                 RecordReflection(renderGraph, frameData, specularOutput, constants.View, textureWidth, textureHeight);
 
-            context.EndFrame(constants.View);
+            context.EndFrame(constants.View, (uint)iterations);
+        }
+
+        private void RecordStoreHistory(RenderGraph renderGraph, TextureHandle depth, TextureHandle normals, TextureHandle forwardGBuffer,
+            TextureHandle previousDepth, TextureHandle previousNormalRoughness, in RayTracedGIView view, int width, int height)
+        {
+            using var builder = renderGraph.AddComputePass<HistoryPassData>("Ray Traced GI History", out var passData, _historySampler);
+            passData.Shader = _compositeShader;
+            passData.Kernel = _storeHistoryKernel;
+            passData.Depth = depth;
+            passData.Normals = normals;
+            passData.ForwardGBuffer = forwardGBuffer;
+            passData.PreviousDepth = previousDepth;
+            passData.PreviousNormalRoughness = previousNormalRoughness;
+            passData.View = view;
+            passData.TextureSizeAndScale = view.TextureSizeAndScale;
+            passData.Width = width;
+            passData.Height = height;
+            builder.UseTexture(passData.Depth);
+            builder.UseTexture(passData.Normals);
+            builder.UseTexture(passData.ForwardGBuffer);
+            builder.UseTexture(passData.PreviousDepth, AccessFlags.WriteAll);
+            builder.UseTexture(passData.PreviousNormalRoughness, AccessFlags.WriteAll);
+            builder.AllowPassCulling(false);
+
+            builder.SetRenderFunc(static (HistoryPassData data, ComputeGraphContext graphContext) =>
+            {
+                var cmd = graphContext.cmd;
+                int store = data.Kernel;
+                cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIDepth, data.Depth);
+                cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGINormals, data.Normals);
+                cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIForwardGBuffer, data.ForwardGBuffer);
+                cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIPrevDepth, data.PreviousDepth);
+                cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIPrevNormalRoughness, data.PreviousNormalRoughness);
+                SetViewDepth(cmd, data.Shader, data.View);
+                SetTextureScale(cmd, data.Shader, data.TextureSizeAndScale);
+                cmd.DispatchCompute(data.Shader, store, (data.Width + 7) / 8, (data.Height + 7) / 8, 1);
+            });
+        }
+
+        private void RecordDenoiserGuides(RenderGraph renderGraph, TextureHandle depth, TextureHandle normals, TextureHandle forwardGBuffer,
+            TextureHandle motion, RayTracedGlobalIlluminationContext context, in RayTracedGIView view, float denoisingRange, int width, int height)
+        {
+            using var builder = renderGraph.AddComputePass<GuidesPassData>("Ray Traced GI Denoiser Guides", out var passData, _guidesSampler);
+            passData.Shader = _compositeShader;
+            passData.Kernel = _prepareGuidesKernel;
+            passData.Depth = depth;
+            passData.Normals = normals;
+            passData.ForwardGBuffer = forwardGBuffer;
+            passData.Motion = motion;
+            passData.ViewZ = renderGraph.ImportTexture(context.ViewZ);
+            passData.NormalRoughness = renderGraph.ImportTexture(context.NormalRoughness);
+            passData.MotionVectors = renderGraph.ImportTexture(context.MotionVectors);
+            passData.View = view;
+            passData.DenoisingRange = denoisingRange;
+            passData.Width = width;
+            passData.Height = height;
+            passData.TextureSizeAndScale = view.TextureSizeAndScale;
+            builder.UseTexture(passData.Depth);
+            builder.UseTexture(passData.Normals);
+            builder.UseTexture(passData.ForwardGBuffer);
+            builder.UseTexture(passData.Motion);
+            builder.UseTexture(passData.ViewZ, AccessFlags.WriteAll);
+            builder.UseTexture(passData.NormalRoughness, AccessFlags.WriteAll);
+            builder.UseTexture(passData.MotionVectors, AccessFlags.WriteAll);
+            builder.AllowPassCulling(false);
+
+            builder.SetRenderFunc(static (GuidesPassData data, ComputeGraphContext graphContext) =>
+            {
+                var cmd = graphContext.cmd;
+                int kernel = data.Kernel;
+                cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGIDepth, data.Depth);
+                cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGINormals, data.Normals);
+                cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGIForwardGBuffer, data.ForwardGBuffer);
+                cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGIMotion, data.Motion);
+                cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGIViewZ, data.ViewZ);
+                cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGINormalRoughness, data.NormalRoughness);
+                cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGIMotionVectors, data.MotionVectors);
+                SetViewDepth(cmd, data.Shader, data.View);
+                cmd.SetComputeFloatParam(data.Shader, ShaderIDs._RayTracedGIDenoisingRange, data.DenoisingRange);
+                cmd.SetComputeIntParams(data.Shader, ShaderIDs._RayTracedGISize, data.Width, data.Height);
+                SetTextureScale(cmd, data.Shader, data.TextureSizeAndScale);
+                cmd.DispatchCompute(data.Shader, kernel, (data.Width + 7) / 8, (data.Height + 7) / 8, 1);
+            });
+        }
+
+        private void RecordComposite(RenderGraph renderGraph, RayTracedGlobalIlluminationContext context, TextureHandle depth,
+            TextureHandle normals, TextureHandle forwardGBuffer, TextureHandle previousDepth, TextureHandle previousNormalRoughness,
+            in RayTracedGIView view, TextureHandle compositeInput, TextureHandle compositeSpecularInput, TextureHandle exposure,
+            TextureHandle output, TextureHandle specularOutput, uint denoiserMode, float accumulationWeight, bool specular,
+            bool storeHistory, bool publishGlobal, int width, int height)
+        {
+            using var builder = renderGraph.AddComputePass<CompositePassData>("Ray Traced GI Composite", out var passData, _compositeSampler);
+            passData.Shader = _compositeShader;
+            passData.Kernel = _compositeKernel;
+            passData.StoreHistoryKernel = _storeHistoryKernel;
+            passData.StoreHistory = storeHistory;
+            passData.Depth = depth;
+            passData.Normals = normals;
+            passData.ForwardGBuffer = forwardGBuffer;
+            passData.PreviousDepth = previousDepth;
+            passData.PreviousNormalRoughness = previousNormalRoughness;
+            passData.View = view;
+            passData.TextureSizeAndScale = view.TextureSizeAndScale;
+            passData.Diffuse = compositeInput;
+            passData.DenoiserMode = denoiserMode;
+            passData.Accumulation = context.Accumulation != null ? renderGraph.ImportTexture(context.Accumulation) : output;
+            passData.Exposure = exposure;
+            passData.Output = output;
+            passData.Width = width;
+            passData.Height = height;
+            passData.AccumulationWeight = accumulationWeight;
+            passData.Specular = specular;
+            if (specular)
+            {
+                passData.SpecularKernel = _compositeSpecularKernel;
+                passData.SpecularInput = compositeSpecularInput;
+                passData.SpecularOutput = specularOutput;
+                passData.SpecularAccumulation = context.SpecularAccumulation != null
+                    ? renderGraph.ImportTexture(context.SpecularAccumulation)
+                    : specularOutput;
+                builder.UseTexture(passData.SpecularInput);
+                builder.UseTexture(passData.SpecularOutput, AccessFlags.Write);
+                if (context.SpecularAccumulation != null)
+                    builder.UseTexture(passData.SpecularAccumulation, AccessFlags.ReadWrite);
+            }
+            builder.UseTexture(passData.Diffuse);
+            if (context.Accumulation != null)
+                builder.UseTexture(passData.Accumulation, AccessFlags.ReadWrite);
+            builder.UseTexture(passData.Exposure);
+            builder.UseTexture(passData.Output, AccessFlags.Write);
+            if (storeHistory)
+            {
+                builder.UseTexture(passData.Depth);
+                builder.UseTexture(passData.Normals);
+                builder.UseTexture(passData.ForwardGBuffer);
+                builder.UseTexture(passData.PreviousDepth, AccessFlags.Write);
+                builder.UseTexture(passData.PreviousNormalRoughness, AccessFlags.Write);
+            }
+            if (publishGlobal)
+                builder.SetGlobalTextureAfterPass(output, ShaderIDs._IndirectDiffuseTexture);
+            builder.AllowPassCulling(false);
+
+            builder.SetRenderFunc(static (CompositePassData data, ComputeGraphContext graphContext) =>
+            {
+                var cmd = graphContext.cmd;
+                cmd.SetComputeTextureParam(data.Shader, data.Kernel, ShaderIDs._RayTracedGIDiffuse, data.Diffuse);
+                cmd.SetComputeTextureParam(data.Shader, data.Kernel, ShaderIDs._RayTracedGIAccumulation, data.Accumulation);
+                cmd.SetComputeTextureParam(data.Shader, data.Kernel, ShaderIDs._RayTracedGIOutput, data.Output);
+                cmd.SetComputeTextureParam(data.Shader, data.Kernel, ShaderIDs._ExposureTexture, data.Exposure);
+                cmd.SetComputeIntParams(data.Shader, ShaderIDs._RayTracedGISize, data.Width, data.Height);
+                cmd.SetComputeFloatParam(data.Shader, ShaderIDs._RayTracedGIAccumulationWeight, data.AccumulationWeight);
+                cmd.SetComputeIntParam(data.Shader, ShaderIDs._RayTracedGIDenoiserMode, (int)data.DenoiserMode);
+                cmd.DispatchCompute(data.Shader, data.Kernel, (data.Width + 7) / 8, (data.Height + 7) / 8, 1);
+
+                if (data.Specular)
+                {
+                    int kernel = data.SpecularKernel;
+                    cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGISpecular, data.SpecularInput);
+                    cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGISpecularAccumulation, data.SpecularAccumulation);
+                    cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._RayTracedGISpecularOutput, data.SpecularOutput);
+                    cmd.SetComputeTextureParam(data.Shader, kernel, ShaderIDs._ExposureTexture, data.Exposure);
+                    cmd.DispatchCompute(data.Shader, kernel, (data.Width + 7) / 8, (data.Height + 7) / 8, 1);
+                }
+
+                if (data.StoreHistory)
+                {
+                    int store = data.StoreHistoryKernel;
+                    cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIDepth, data.Depth);
+                    cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGINormals, data.Normals);
+                    cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIForwardGBuffer, data.ForwardGBuffer);
+                    cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIPrevDepth, data.PreviousDepth);
+                    cmd.SetComputeTextureParam(data.Shader, store, ShaderIDs._RayTracedGIPrevNormalRoughness, data.PreviousNormalRoughness);
+                    SetViewDepth(cmd, data.Shader, data.View);
+                    SetTextureScale(cmd, data.Shader, data.TextureSizeAndScale);
+                    cmd.DispatchCompute(data.Shader, store, (data.Width + 7) / 8, (data.Height + 7) / 8, 1);
+                }
+            });
         }
 
 #if DEBUG || UNITY_EDITOR
