@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.3 |
+| Version | 1.6.0 |
 | Status | Living |
-| Date | 2026-10-18 |
+| Date | 2026-12-31 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Render Resources](render-resources.md), [Transparency](transparency.md) |
 
 Sun shafts are a screen-space radial glow around an anchor. Far-depth bright regions are blurred toward that anchor and composited onto camera color. They are not volumetric scattering: they do not follow real light direction or shadow maps and may run alongside volumetric fog.

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.5.1 |
+| Version | 1.6.0 |
 | Status | Living |
-| Date | 2026-12-31 |
+| Date | 2027-01-01 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Render Resources](render-resources.md), [World Scale](world-scale.md), [Transparency](transparency.md), [Precomputed Radiance Transfer](precomputed-radiance-transfer.md) |
 
 Volumetric fog models participating media lighting inside the camera frustum using a frustum-aligned 3D voxel grid with temporal accumulation, producing resolution-decoupled scattering and front-to-back integration that both opaque and transparent surfaces consume.
