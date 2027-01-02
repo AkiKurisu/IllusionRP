@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.6.1 |
+| Version | 1.6.0 |
 | Status | Living |
 | Date | 2027-01-02 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Render Resources](render-resources.md), [Materials and Shaders](materials-and-shaders.md), [Water](water.md) |
