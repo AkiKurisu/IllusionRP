@@ -5,6 +5,12 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [1.6.1] - 2027-01-02
+
+### Added
+
+- Support object motion vectors for transparent surfaces so moving transparent clothes and hair stay sharp and stable with temporal upscaling and DLSS Neural Rendering.
+
 ## [1.6.0] - 2027-01-02
 
 ### Changed

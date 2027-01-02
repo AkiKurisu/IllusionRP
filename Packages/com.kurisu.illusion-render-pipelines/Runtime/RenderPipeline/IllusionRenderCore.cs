@@ -332,6 +332,8 @@ namespace Illusion.Rendering
         public const RenderPassEvent DepthPyramidPass = RenderPassEvent.AfterRenderingPrePasses;
 
         public const RenderPassEvent TransparentDepthOnlyPrePass = RenderPassEvent.AfterRenderingPrePasses + 1;
+
+        public const RenderPassEvent TransparentMotionVectorsPass = RenderPassEvent.AfterRenderingPrePasses + 1;
         // ================================= Depth Prepass ================================================ //
 
         // ============================== Screen Space Lighting ============================================ //

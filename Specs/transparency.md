@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.6 |
+| Version | 1.6.1 |
 | Status | Living |
-| Date | 2026-12-20 |
+| Date | 2027-01-02 |
 | Related Specs | [Rendering Pipeline](rendering-pipeline.md), [Render Resources](render-resources.md), [Materials and Shaders](materials-and-shaders.md), [Water](water.md) |
 
 IllusionRP preserves URP conventional transparency and adds depth, refraction, transparent reflections and weighted blended OIT around it. These are coordinated producer chains, not an exact global transparency sorter.
@@ -19,7 +19,7 @@ Build reachability follows [Shader Variant Stripping](shader-variant-stripping.m
 
 ## Frame order
 
-1. After the opaque prepass, preserve pre-depth and prepare post-depth when transparent depth or transparent SSR needs it; draw transparent post-depth when enabled.
+1. After the opaque prepass (and URP's opaque motion vectors when active), preserve pre-depth and prepare post-depth when transparent depth or transparent SSR needs it, then draw transparent post-depth and transparent object motion vectors when enabled.
 2. After opaques and before skybox, copy refraction color, produce water surface data, then resolve transparent SSR.
 3. URP draws conventional transparent color.
 4. Accumulate/composite OIT, restore depth for optional overdraw, generate optional VRS, redraw conventional transparency, then generate next-frame color history.
@@ -33,6 +33,10 @@ Pre-depth contains only opaque and alpha-tested geometry. Post-depth begins as i
 Materials opting into post-depth must match their later transparent coverage. Published post-depth replaces both frame-data and shader depth references. Opaque effects retain the matching pre-depth, and AO, SSR and RTGI specular use the original opaque receiver stencil. Wet smoothness outside new transparent coverage is preserved.
 
 When only water SSR needs post-depth, its private depth is not published as the general camera depth. With neither consumer, the chain allocates neither depth copy.
+
+## Transparent motion vectors
+
+When the active camera allocates motion vector buffers and transparent motion vectors are enabled, IllusionRP appends transparent-queue (`GeometryLast + 1` through `Overlay - 1`) `MotionVectors` passes onto URP's motion vector color and depth attachments after the opaque prepass. The pass enforces `ZWrite On` and `ZTest LEqual` against the motion vector depth buffer so depth-writing transparent surfaces sort front-to-back without requiring every transparent shader pass to override its subshader `ZWrite Off`. Preview and offscreen-depth cameras skip this pass, and cameras without motion vector consumers do not allocate motion buffers because of it.
 
 ## Pre-refraction color
 
