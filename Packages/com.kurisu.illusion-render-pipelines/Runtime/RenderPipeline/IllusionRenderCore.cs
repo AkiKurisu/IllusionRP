@@ -332,8 +332,6 @@ namespace Illusion.Rendering
         public const RenderPassEvent DepthPyramidPass = RenderPassEvent.AfterRenderingPrePasses;
 
         public const RenderPassEvent TransparentDepthOnlyPrePass = RenderPassEvent.AfterRenderingPrePasses + 1;
-
-        public const RenderPassEvent TransparentMotionVectorsPass = RenderPassEvent.AfterRenderingPrePasses + 1;
         // ================================= Depth Prepass ================================================ //
 
         // ============================== Screen Space Lighting ============================================ //
@@ -365,6 +363,8 @@ namespace Illusion.Rendering
         public const RenderPassEvent SubsurfaceScatteringPass = RenderPassEvent.BeforeRenderingOpaques;
 
         public const RenderPassEvent ScreenSpaceShadowsPostPass = RenderPassEvent.AfterRenderingOpaques;
+
+        public const RenderPassEvent TransparentMotionVectorsPass = RenderPassEvent.AfterRenderingOpaques;
 
         // Copy the opaque scene color for screen-space refraction.
         public const RenderPassEvent CopyPreRefractionColorPass = RenderPassEvent.AfterRenderingOpaques + 1;

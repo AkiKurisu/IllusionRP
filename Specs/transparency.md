@@ -19,8 +19,8 @@ Build reachability follows [Shader Variant Stripping](shader-variant-stripping.m
 
 ## Frame order
 
-1. After the opaque prepass (and URP's opaque motion vectors when active), preserve pre-depth and prepare post-depth when transparent depth or transparent SSR needs it, then draw transparent post-depth and transparent object motion vectors when enabled.
-2. After opaques and before skybox, copy refraction color, produce water surface data, then resolve transparent SSR.
+1. After the opaque prepass, preserve pre-depth and prepare post-depth when transparent depth or transparent SSR needs it, then draw transparent post-depth when enabled.
+2. After opaques and opaque temporal lighting, append transparent object motion vectors when active, then copy refraction color, produce water surface data, and resolve transparent SSR.
 3. URP draws conventional transparent color.
 4. Accumulate/composite OIT, restore depth for optional overdraw, generate optional VRS, redraw conventional transparency, then generate next-frame color history.
 
@@ -36,7 +36,7 @@ When only water SSR needs post-depth, its private depth is not published as the 
 
 ## Transparent motion vectors
 
-When the active camera allocates motion vector buffers and transparent motion vectors are enabled, IllusionRP appends transparent-queue (`GeometryLast + 1` through `Overlay - 1`) `MotionVectors` passes onto URP's motion vector color and depth attachments after the opaque prepass. The pass enforces `ZWrite On` and `ZTest LEqual` against the motion vector depth buffer so depth-writing transparent surfaces sort front-to-back without requiring every transparent shader pass to override its subshader `ZWrite Off`. Preview and offscreen-depth cameras skip this pass, and cameras without motion vector consumers do not allocate motion buffers because of it.
+When URP records its opaque motion vector pass for the active camera and transparent motion vectors are enabled, IllusionRP appends transparent-queue (`GeometryLast + 1` through `Overlay - 1`) motion vectors onto URP's motion vector color and depth attachments after opaque rendering and opaque temporal lighting. Conventional transparent draws respect URP's transparent layer mask, while OIT-only materials only write motion vectors when OIT is enabled and within the OIT layer mask. The pass declares a read on camera depth for shaders that sample scene depth and enforces `ZWrite On` and `ZTest LEqual` against motion vector depth so front-most visible transparent surfaces sort cleanly, while alpha-blended Hybrid Lit shaders discard fully transparent coverage. Preview cameras, offscreen-depth cameras, and cameras where URP skipped motion vectors do not run this pass.
 
 ## Pre-refraction color
 

@@ -643,6 +643,7 @@ namespace Illusion.Rendering
 
             if (useTransparentMotionVectors)
             {
+                _transparentMotionVectorsPass.Setup(orderIndependentTransparency, oitFilterLayer);
                 renderer.EnqueuePass(_transparentMotionVectorsPass);
             }
 
