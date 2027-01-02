@@ -209,8 +209,9 @@ Shader "Universal Render Pipeline/Hybrid Complex Lit"
             // -------------------------------------
             // Render State Commands
             Blend 0 One One
-			Blend 1 Zero OneMinusSrcAlpha
-			ZWrite Off
+            Blend 1 Zero OneMinusSrcAlpha
+            ZWrite Off
+            Cull[_Cull]
 
             HLSLPROGRAM
             #pragma target 2.0
@@ -628,10 +629,12 @@ Shader "Universal Render Pipeline/Hybrid Complex Lit"
             Name "MotionVectors"
             Tags { "LightMode" = "MotionVectors" }
             ColorMask RG
+            Cull[_Cull]
 
             HLSLPROGRAM
             #pragma shader_feature_local _SURFACE_TYPE_TRANSPARENT
             #pragma shader_feature_local _ALPHATEST_ON
+            #pragma shader_feature_local _PARALLAXMAP
             #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
             #pragma shader_feature_local _ORDER_INDEPENDENT_ON
             #pragma multi_compile _ LOD_FADE_CROSSFADE

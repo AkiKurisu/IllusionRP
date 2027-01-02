@@ -17,14 +17,26 @@
 #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/MetallicSpecGloss.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/SpecGloss.hlsl"
 
+#if defined(_ALPHATEST_ON) || defined(_SURFACE_TYPE_TRANSPARENT) || APPLICATION_SPACE_WARP_MOTION_TRANSPARENT
+#define HYBRID_LIT_MV_ALPHA_SAMPLE 1
+#endif
+
+#if FEATURES_PARALLAXMAP && defined(HYBRID_LIT_MV_ALPHA_SAMPLE)
+#define HYBRID_LIT_MV_PARALLAX 1
+#endif
+
 // 0: conventional only, 1: conventional + OIT, 2: OIT only
 float _IllusionTransparentMotionMode;
 
 struct Attributes
 {
     float4 position             : POSITION;
-#if defined(_ALPHATEST_ON) || defined(_SURFACE_TYPE_TRANSPARENT) || APPLICATION_SPACE_WARP_MOTION_TRANSPARENT
+#if defined(HYBRID_LIT_MV_ALPHA_SAMPLE)
     float2 uv                   : TEXCOORD0;
+#endif
+#if defined(HYBRID_LIT_MV_PARALLAX)
+    float3 normalOS             : NORMAL;
+    float4 tangentOS            : TANGENT;
 #endif
     float3 positionOld          : TEXCOORD4;
 #if _ADD_PRECOMPUTED_VELOCITY
@@ -38,8 +50,11 @@ struct Varyings
     float4 positionCS                 : SV_POSITION;
     float4 positionCSNoJitter         : POSITION_CS_NO_JITTER;
     float4 previousPositionCSNoJitter : PREV_POSITION_CS_NO_JITTER;
-#if defined(_ALPHATEST_ON) || defined(_SURFACE_TYPE_TRANSPARENT) || APPLICATION_SPACE_WARP_MOTION_TRANSPARENT
+#if defined(HYBRID_LIT_MV_ALPHA_SAMPLE)
     float2 uv                         : TEXCOORD0;
+#endif
+#if defined(HYBRID_LIT_MV_PARALLAX)
+    half3 viewDirTS                   : TEXCOORD1;
 #endif
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
@@ -69,8 +84,16 @@ Varyings vert(Attributes input)
 
     const VertexPositionInputs vertexInput = GetVertexPositionInputs(input.position.xyz);
 
-#if defined(_ALPHATEST_ON) || defined(_SURFACE_TYPE_TRANSPARENT) || APPLICATION_SPACE_WARP_MOTION_TRANSPARENT
+#if defined(HYBRID_LIT_MV_ALPHA_SAMPLE)
     output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+#endif
+
+#if defined(HYBRID_LIT_MV_PARALLAX)
+    VertexNormalInputs normalInput = GetVertexNormalInputs(input.normalOS, input.tangentOS);
+    half3 viewDirWS = GetWorldSpaceNormalizeViewDir(vertexInput.positionWS);
+    half sign = input.tangentOS.w * float(GetOddNegativeScale());
+    half4 tangentWS = half4(normalInput.tangentWS.xyz, sign);
+    output.viewDirTS = GetViewDirectionTangentSpace(tangentWS, half3(normalInput.normalWS), viewDirWS);
 #endif
 
 #if defined(APPLICATION_SPACE_WARP_MOTION)
@@ -96,6 +119,10 @@ float4 frag(Varyings input) : SV_Target
 {
     UNITY_SETUP_INSTANCE_ID(input);
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+
+#if defined(HYBRID_LIT_MV_PARALLAX)
+    ApplyPerPixelDisplacement(input.viewDirTS, input.uv);
+#endif
 
 #if defined(_ALPHATEST_ON)
     half albedoAlpha = SampleBaseMap(input.uv).a;
