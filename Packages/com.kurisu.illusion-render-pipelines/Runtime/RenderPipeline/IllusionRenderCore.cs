@@ -364,6 +364,8 @@ namespace Illusion.Rendering
 
         public const RenderPassEvent ScreenSpaceShadowsPostPass = RenderPassEvent.AfterRenderingOpaques;
 
+        public const RenderPassEvent TransparentMotionVectorsPass = RenderPassEvent.AfterRenderingOpaques;
+
         // Copy the opaque scene color for screen-space refraction.
         public const RenderPassEvent CopyPreRefractionColorPass = RenderPassEvent.AfterRenderingOpaques + 1;
 

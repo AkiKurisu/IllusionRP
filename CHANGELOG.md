@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [1.6.0] - 2027-01-02
 
+### Added
+
+- Support object motion vectors for transparent surfaces so moving transparent clothes and hair stay sharp and stable with temporal upscaling and DLSS Neural Rendering.
+
 ### Changed
 
 - Rebuild volumetric fog around a 3D voxel grid instead of applying it as a screen-space post-processing effect.

@@ -64,6 +64,11 @@ namespace Illusion.Rendering
         public bool transparentDepthPostPass = true;
 
         /// <summary>
+        /// Enable to render transparent object motion vectors after URP opaque motion vectors.
+        /// </summary>
+        public bool transparentMotionVectors = true;
+
+        /// <summary>
         /// Enable the opaque color copy used by screen-space refraction.
         /// </summary>
         public bool screenSpaceRefraction = true;
@@ -220,6 +225,8 @@ namespace Illusion.Rendering
         private TransparentCopyPostDepthPass _transparentCopyPostDepthPass;
 
         private TransparentDepthOnlyPostPass _transparentDepthOnlyPass;
+
+        private TransparentMotionVectorsPass _transparentMotionVectorsPass;
 
         private TransparentOverdrawPass _transparentOverdrawPass;
 
@@ -389,6 +396,7 @@ namespace Illusion.Rendering
             _weightedBlendedOitPass = new WeightedBlendedOITPass(oitFilterLayer);
             _transparentOverdrawPass = TransparentOverdrawPass.Create(oitOverrideStencil);
             _transparentDepthOnlyPass = new TransparentDepthOnlyPostPass(_rendererData);
+            _transparentMotionVectorsPass = new TransparentMotionVectorsPass();
             _transparentCopyPreDepthPass = new TransparentCopyPreDepthPass();
             _transparentCopyPostDepthPass = new TransparentCopyPostDepthPass();
 
@@ -574,6 +582,7 @@ namespace Illusion.Rendering
             bool useTransparentOverdrawPass = orderIndependentTransparency && oitTransparentOverdrawPass && !isPreviewCamera;
 
             bool isOffscreenDepth = UniversalRenderingUtility.IsOffscreenDepthTexture(in renderingData.cameraData);
+            bool useTransparentMotionVectors = transparentMotionVectors && !isPreviewCamera && !isOffscreenDepth;
             WetSurfaceDecalRegistry.Collect(_wetSurfaceDecals);
             bool isWetCamera = renderingData.cameraData.cameraType == CameraType.SceneView ||
                                (isGameCamera &&
@@ -630,6 +639,12 @@ namespace Illusion.Rendering
             if (useDepthPostPass)
             {
                 renderer.EnqueuePass(_transparentDepthOnlyPass);
+            }
+
+            if (useTransparentMotionVectors)
+            {
+                _transparentMotionVectorsPass.Setup(orderIndependentTransparency, oitFilterLayer);
+                renderer.EnqueuePass(_transparentMotionVectorsPass);
             }
 
             if (useDepthPyramid && !isOffscreenDepth)
@@ -933,6 +948,7 @@ namespace Illusion.Rendering
             SafeDispose(ref _areaLightsPass);
             SafeDispose(ref _weightedBlendedOitPass);
             SafeDispose(ref _transparentDepthOnlyPass);
+            SafeDispose(ref _transparentMotionVectorsPass);
             SafeDispose(ref _transparentCopyPreDepthPass);
             SafeDispose(ref _transparentCopyPostDepthPass);
             SafeDispose(ref _screenSpaceReflectionPass);
