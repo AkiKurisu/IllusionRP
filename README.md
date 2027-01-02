@@ -231,6 +231,12 @@ Support <b>Performance</b> mode with one-bounce lighting, and <b>Quality</b> mod
 > [!NOTE]
 > `RTGI` requires Direct3D 12 and a GPU with ray tracing support.
 
+## Volumetric Lighting
+
+Include <b>Volumetric Lighting</b> ported from HDRP.
+
+![Volumetric lighting off (left) and on (right)](Documentations/images/volumetric_light.png)
+
 ## Post Processing
 
 Include <b>Automatic Exposure</b> ported from HDRP.
@@ -240,10 +246,6 @@ Include <b>Automatic Exposure</b> ported from HDRP.
 Include <b>Convolution Bloom</b> from [StellarWarp/High-Performance-Convolution-Bloom-On-Unity](https://github.com/StellarWarp/High-Performance-Convolution-Bloom-On-Unity). 
 
 ![Bloom](Documentations/images/bloom.png)
-
-Include <b>Volumetric Light</b> from [CristianQiu/Unity-URP-Volumetric-Light](https://github.com/CristianQiu/Unity-URP-Volumetric-Light).
-
-![Volumetric Light](Documentations/images/volumetric_light.png)
 
 Include <b>Advanced Tonemapping</b> with two kinds: 
 
